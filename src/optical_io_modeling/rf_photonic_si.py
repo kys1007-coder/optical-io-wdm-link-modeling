@@ -180,7 +180,7 @@ def cpw_attenuation_db_per_cm(
     substrate: SubstrateSpec,
 ) -> dict[str, NDArray[np.float64]]:
     """Compute conductor, dielectric, and total CPW attenuation [dB/cm] vs frequency."""
-    f = np.asarray(freqs_hz, dtype=np.float64)
+    f = np.atleast_1d(np.asarray(freqs_hz, dtype=np.float64))
     if np.any(f < 0.0):
         raise ValueError("freqs_hz must be non-negative.")
 
@@ -340,9 +340,9 @@ def bias_tee_s_parameters(
     params: BiasTeeParams = BiasTeeParams(),
     trace_z0_scale: float = 1.0,
     _precomputed_cpw: CpwResult | None = None,
-) -> dict[str, NDArray[np.complex128] | NDArray[np.float64]]:
+) -> dict[str, NDArray[np.complex128] | NDArray[np.float64] | float]:
     """Compute strictly passive 2-port S-parameters of the broadband bias-tee network."""
-    f = np.asarray(freqs_hz, dtype=np.float64)
+    f = np.atleast_1d(np.asarray(freqs_hz, dtype=np.float64))
     if np.any(f <= 0.0):
         raise ValueError("freqs_hz must be strictly positive.")
     if trace_z0_scale <= 0.0:
@@ -386,12 +386,20 @@ def bias_tee_s_parameters(
     s11_mag = np.abs(s11)
     s12_mag = np.abs(s12)
     s22_mag = np.abs(s22)
+    s_mat = np.zeros((f.size, 2, 2), dtype=np.complex128)
+    s_mat[:, 0, 0] = s11
+    s_mat[:, 0, 1] = s12
+    s_mat[:, 1, 0] = s21
+    s_mat[:, 1, 1] = s22
+    svd_vals = np.linalg.svd(s_mat, compute_uv=False)
+    max_sv_per_freq = svd_vals[:, 0]
     return {
         "freqs_hz": f,
         "s11": s11,
         "s21": s21,
         "s12": s12,
         "s22": s22,
+        "s_matrix": s_mat,
         "s21_db": 20.0 * np.log10(np.maximum(s21_mag, 1e-15)),
         "s11_db": 20.0 * np.log10(np.maximum(s11_mag, 1e-15)),
         "s22_db": 20.0 * np.log10(np.maximum(s22_mag, 1e-15)),
@@ -399,6 +407,8 @@ def bias_tee_s_parameters(
         "passivity_sum": np.maximum(s11_mag**2 + s21_mag**2, s22_mag**2 + s12_mag**2),
         "passivity_sum_port1": s11_mag**2 + s21_mag**2,
         "passivity_sum_port2": s22_mag**2 + s12_mag**2,
+        "singular_values_max": max_sv_per_freq,
+        "max_singular_value": float(np.max(max_sv_per_freq)),
     }
 
 
@@ -424,6 +434,7 @@ def run_bias_tee_monte_carlo(
     il_matrix = np.empty((n_trials, f.size), dtype=np.float64)
     s11_matrix = np.empty((n_trials, f.size), dtype=np.float64)
     max_passivity = float(np.max(nom_res["passivity_sum"]))
+    max_sv = float(nom_res["max_singular_value"])
 
     def _draw(sigma: float) -> float:
         return float(np.clip(1.0 + rng.normal(0.0, sigma), 0.65, 1.35))
@@ -452,6 +463,7 @@ def run_bias_tee_monte_carlo(
         il_matrix[trial] = res["insertion_loss_db"]
         s11_matrix[trial] = np.maximum(res["s11_db"], res["s22_db"])
         max_passivity = max(max_passivity, float(np.max(res["passivity_sum"])))
+        max_sv = max(max_sv, float(res["max_singular_value"]))
 
     return {
         "freqs_hz": f,
@@ -467,19 +479,29 @@ def run_bias_tee_monte_carlo(
         "global_p95_il_db": float(np.max(np.percentile(il_matrix, 95, axis=0))),
         "worst_return_loss_db": float(np.max(s11_matrix)),
         "max_passivity_sum": max_passivity,
+        "max_singular_value": max_sv,
     }
 
 
 @dataclass(frozen=True)
 class CoupledLineParams:
-    """Symmetric 2-lane coupled transmission-line parameters for DC-40 GHz crosstalk."""
+    """Symmetric 2-lane coupled transmission-line parameters for DC-40 GHz crosstalk.
+
+    ``coupling_k`` and ``eps_eff_even / eps_eff_odd`` are parametric modal inputs
+    (e.g., illustrative tight-pitch vs guard-grounded CPW couplings; physical package
+    sign-off requires 2D/3D EM modal extraction). Setting ``logarithmic_dispersion=True``
+    applies a first-order logarithmic effective-permittivity dispersion approximation
+    anchored at 20 GHz with independently parameterized attenuation.
+    """
 
     z0_ohm: float = 50.0
-    coupling_k: float = 0.018  # (Z_0e - Z_0o) / (Z_0e + Z_0o)
+    coupling_k: float = 0.018  # Parametric (Z_0e - Z_0o) / (Z_0e + Z_0o)
     eps_eff_even: float = 2.02
     eps_eff_odd: float = 1.94
     coupled_length_mm: float = 6.0
     alpha_db_per_cm_at_20ghz: float = 0.25
+    logarithmic_dispersion: bool = True
+    effective_tan_delta: float = 0.0009
 
     def __post_init__(self) -> None:
         if self.z0_ohm <= 0.0:
@@ -492,6 +514,8 @@ class CoupledLineParams:
             raise ValueError("coupled_length_mm must be positive.")
         if self.alpha_db_per_cm_at_20ghz < 0.0:
             raise ValueError("alpha_db_per_cm_at_20ghz must be non-negative.")
+        if self.effective_tan_delta < 0.0:
+            raise ValueError("effective_tan_delta must be non-negative.")
 
     @property
     def z0_even_ohm(self) -> float:
@@ -505,13 +529,14 @@ class CoupledLineParams:
 def coupled_line_crosstalk(
     freqs_hz: ArrayLike,
     params: CoupledLineParams = CoupledLineParams(),
-) -> dict[str, NDArray[np.float64] | NDArray[np.complex128]]:
+) -> dict[str, NDArray[np.float64] | NDArray[np.complex128] | float]:
     """Compute exact 4-port coupled-line S-parameters (Thru, RL, NEXT, FEXT).
 
     Uses exact even/odd-mode 2-port ABCD superposition so that passivity
-    (|S11|^2 + |S21|^2 + |S31|^2 + |S41|^2 <= 1) holds identically across DC-40+ GHz.
+    (|S11|^2 + |S21|^2 + |S31|^2 + |S41|^2 <= 1 and sigma_max(S_4x4) <= 1) holds
+    across DC-40+ GHz.
     """
-    f = np.asarray(freqs_hz, dtype=np.float64)
+    f = np.atleast_1d(np.asarray(freqs_hz, dtype=np.float64))
     if np.any(f < 0.0):
         raise ValueError("freqs_hz must be non-negative.")
 
@@ -525,8 +550,20 @@ def coupled_line_crosstalk(
     )
     alpha_np_m = alpha_db_cm * (100.0 / NP_TO_DB)
 
-    beta_e = w * math.sqrt(params.eps_eff_even) / C_LIGHT
-    beta_o = w * math.sqrt(params.eps_eff_odd) / C_LIGHT
+    if params.logarithmic_dispersion and params.effective_tan_delta > 0.0:
+        f_safe = np.maximum(f, 1.0e6)
+        disp_scale = np.maximum(
+            0.5,
+            1.0 - (2.0 / math.pi) * params.effective_tan_delta * np.log(f_safe / f_ref),
+        )
+        eps_e_f = np.maximum(1.0, params.eps_eff_even * disp_scale)
+        eps_o_f = np.maximum(1.0, params.eps_eff_odd * disp_scale)
+    else:
+        eps_e_f = np.full_like(f, params.eps_eff_even)
+        eps_o_f = np.full_like(f, params.eps_eff_odd)
+
+    beta_e = w * np.sqrt(eps_e_f) / C_LIGHT
+    beta_o = w * np.sqrt(eps_o_f) / C_LIGHT
     gamma_e = alpha_np_m + 1j * beta_e
     gamma_o = alpha_np_m + 1j * beta_o
 
@@ -541,6 +578,19 @@ def coupled_line_crosstalk(
     s31_next = 0.5 * (s11_e - s11_o)
     s41_fext = 0.5 * (s21_e - s21_o)
 
+    # Full symmetric 4-port scattering matrix S (Ports 1->2 victim/aggressor, 3->4 coupled lane)
+    s_mat = np.zeros((f.size, 4, 4), dtype=np.complex128)
+    for p in range(4):
+        s_mat[:, p, p] = s11
+    s_mat[:, 0, 1] = s_mat[:, 1, 0] = s21
+    s_mat[:, 2, 3] = s_mat[:, 3, 2] = s21
+    s_mat[:, 0, 2] = s_mat[:, 2, 0] = s31_next
+    s_mat[:, 1, 3] = s_mat[:, 3, 1] = s31_next
+    s_mat[:, 0, 3] = s_mat[:, 3, 0] = s41_fext
+    s_mat[:, 1, 2] = s_mat[:, 2, 1] = s41_fext
+    svd_vals = np.linalg.svd(s_mat, compute_uv=False)
+    max_sv_per_freq = svd_vals[:, 0]
+
     passivity_sum = np.abs(s11) ** 2 + np.abs(s21) ** 2 + np.abs(s31_next) ** 2 + np.abs(s41_fext) ** 2
     return {
         "freqs_hz": f,
@@ -548,8 +598,11 @@ def coupled_line_crosstalk(
         "s21": s21,
         "next": s31_next,
         "fext": s41_fext,
+        "s_matrix": s_mat,
         "thru_db": 20.0 * np.log10(np.maximum(np.abs(s21), 1e-15)),
         "next_db": 20.0 * np.log10(np.maximum(np.abs(s31_next), 1e-15)),
         "fext_db": 20.0 * np.log10(np.maximum(np.abs(s41_fext), 1e-15)),
         "passivity_sum": passivity_sum,
+        "singular_values_max": max_sv_per_freq,
+        "max_singular_value": float(np.max(max_sv_per_freq)),
     }

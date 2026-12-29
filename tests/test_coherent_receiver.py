@@ -12,6 +12,8 @@ from optical_io_modeling.coherent_receiver import (
     H_PLANCK,
     Q_ELECTRON,
     CoherentReceiverParams,
+    ElectrothermalBolometerParams,
+    bolometer_heterodyne_snr_linear,
     coherent_snr_db,
     coherent_snr_linear,
     dbm_to_watts,
@@ -126,6 +128,23 @@ def test_required_signal_power_exact_inverse_and_energy_identities() -> None:
         rel_tol=1e-12,
     )
     assert math.isclose(float(dbm_to_watts(watts_to_dbm(p_req))), p_req, rel_tol=1e-12)
+
+
+def test_electrothermal_bolometer_voltage_transducer_identities() -> None:
+    heb = ElectrothermalBolometerParams()
+    assert math.isclose(heb.shot_noise_clearance_db, 34.50, abs_tol=1e-9)
+    # Independently calibrated standalone, input-referred voltage noise (113.57 pV/sqrt(Hz));
+    # blocked/illuminated amplified readout PSDs determine shot-noise clearance separately.
+    assert math.isclose(heb.blocked_voltage_noise_v_per_sqrt_hz * 1e12, 113.57, abs_tol=0.15)
+    assert math.isclose(heb.direct_detection_nep_w_per_sqrt_hz * 1e15, 11.24, abs_tol=0.05)
+    assert math.isclose(heb.quantum_limit_penalty_db, 1.2436, abs_tol=0.01)
+
+    snr_80m = float(bolometer_heterodyne_snr_linear(1.0e-12, 2.638e6, heb))
+    expected_snr = 0.751 * 1.0e-12 / (photon_energy_j(1550.0) * 2.638e6)
+    assert math.isclose(snr_80m, expected_snr, rel_tol=1e-12)
+
+    with pytest.raises(ValueError):
+        bolometer_heterodyne_snr_linear(1.0e-12, 2.638e6, ElectrothermalBolometerParams(lo_power_w=0.0))
 
 
 def test_invalid_inputs_raise() -> None:

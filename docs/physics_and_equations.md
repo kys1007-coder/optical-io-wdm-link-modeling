@@ -46,8 +46,9 @@ For a coherent receiver with effective quantum efficiency $\eta$, responsivity $
    $$\mathrm{SNR}_{\text{het}} \to \frac{\eta P_S}{h\nu B}, \qquad \mathrm{SNR}_{\text{hom}} \to \frac{2\eta P_S}{h\nu B}$$
    yielding an exact $+10.0\text{ dB/decade}$ linear SNR scaling with optical signal power $P_S$.
 
-5. **Optical energy per bit:**
+5. **Optical energy per bit and voltage-mode bolometer distinction:**
    $$E_b = \frac{P_S}{R_b} \quad [\text{J/bit}], \qquad N_{\text{ph/bit}} = \frac{E_b}{h\nu}$$
+   `CoherentReceiverParams` models an illustrative current-mode photodiode ($\mathcal{R} = \eta q / h\nu$ $[\text{A/W}]$), whereas `ElectrothermalBolometerParams` separately represents a calibrated voltage-mode electrothermal bolometer ($\mathcal{R}_V$ $[\text{V/W}]$ into $R_L = 50\,\Omega$, standalone input-referred voltage noise $v_{n,\text{elec}} \implies \mathrm{NEP}_{\text{DD}} = v_{n,\text{elec}} / \mathcal{R}_V$, and LO-on heterodyne efficiency $\eta_{\text{het}}$).
 
 ---
 
@@ -73,11 +74,14 @@ Time-domain evaluation (`apply_ffe_dfe`) feeds back hard-decided symbols $\hat{a
 
 ---
 
-## 4. Multi-Channel WDM Link Budget (`wdm_link_budget.py`)
+## 4. Multi-Channel WDM Link Budget & Zero-LO IM/DD Separation (`wdm_link_budget.py`)
 
 For $N_{\text{ch}}$ C-band channels at symbol rate $R_s$, PAM order $M$, and FEC overhead $\mathrm{OH}_{\text{FEC}}$ (e.g., $5.84\%$ for KP4 RS(544, 514)):
 $$R_{\text{gross,agg}} = N_{\text{ch}} \cdot R_s \cdot \log_2 M, \qquad R_{\text{net,agg}} = \frac{R_{\text{gross,agg}}}{1 + \mathrm{OH}_{\text{FEC}}}$$
-Required transmitter optical launch power per channel is computed from the coherent receiver sensitivity plus passive optical path losses (fiber-to-chip coupling, Mux/Demux, waveguide propagation, and packaging excess loss) and SNR penalties (equalization penalty, WDM crosstalk, and implementation margin).
+
+High-baud equalization sweeps strictly separate two detection architectures:
+- **Zero-LO Unipolar IM/DD (`DirectDetectionReceiverParams`, `sweep_imdd_high_baud_equalization_energy`):** Optical levels span $\mathrm{OMA} = 2\eta_{\text{ER}}\bar{P}_{\text{rx}}$ ($\eta_{\text{ER}} = \frac{r_e - 1}{r_e + 1}$, $P_{\text{LO}} = 0\text{ W}$) with AC optical variance $\frac{M+1}{3(M-1)}(\eta_{\text{ER}}\bar{P}_{\text{rx}})^2$. Under a mean-shot-noise AWGN-equivalent model over Nyquist reference bandwidth $B_n = R_s / 2$, required average power $\bar{P}_{\text{rx}}$ satisfies the exact quadratic $\frac{M+1}{3(M-1)}(\eta_{\text{ER}}\bar{P}_{\text{rx}})^2 = \gamma_s B_n \left(\mathrm{NEP}_{\text{elec}}^2 + \frac{2h\nu F}{\eta}\bar{P}_{\text{rx}}\right)$. (Level-dependent photon shot noise skews higher PAM levels in physical IM/DD links and requires separate level-dependent threshold modeling.)
+- **LO-Assisted Coherent Reference (`sweep_high_baud_equalization_energy`):** Inverts the full finite-LO coherent SNR formula and explicitly reports unmodulated LO optical energy $P_{\text{LO}} / R_b$ alongside received signal energy $P_S / R_b$.
 
 ---
 
@@ -87,15 +91,15 @@ Two timing-error detectors (TEDs) drive a Type-II proportional-integral (PI) loo
 - **Mueller–Müller (baud-rate):** $e_k = \hat{a}_{k-1} y_k - \hat{a}_k y_{k-1}$, whose expectation $h(T + \Delta\tau) - h(-T + \Delta\tau)$ crosses zero at the balanced pre/post-cursor lock point.
 - **Decision-directed Early–Late ($2\times$ oversampled):** $e_k = y_{k - 1/2}(\hat{a}_k - \hat{a}_{k-1})$, locking to the geometric eye center midway between symbol transitions.
 
-To avoid artificial variance reduction when linearly interpolating oversampled noise at fractional phases, the oversampled noise waveform is shaped with a unit-$L_2$-norm Root-Raised-Cosine ($\beta = 0.35$) kernel whose raised-cosine autocorrelation vanishes at all nonzero integer symbol spacings ($k \cdot \text{sps}$), preserving exact symbol-spaced AWGN whiteness and variance $\sigma_n^2 = 1/\gamma_s$. Observed bit errors $k$ over $N$ post-lock bits are bounded via exact two-sided Clopper–Pearson Beta quantiles and Wilson score intervals.
+Oversampled noise ($8\text{ samples/symbol}$) can be shaped either with the channel-matched pulse kernel (`noise_filter="channel_matched"`) or with a unit-$L_2$-norm Root-Raised-Cosine ($\beta = 0.35$, 4-symbol half-span) kernel (`noise_filter="rrc"`). Under fractional linear interpolation at phase $u \in [0, 1)$, neighboring-tick correlation $\rho_1$ ($\approx 0.9728$ for the RRC kernel at $\text{sps}=8$) yields phase-dependent variance $\sigma_n^2 [1 - 2u(1-u)(1 - \rho_1)]$, bounding the mid-tick ($u = 0.5$) variance dip to $1.36\%$ while keeping integer-spaced noise uncorrelated up to window truncation. Observed bit errors $k$ over $N$ post-lock bits are bounded via exact two-sided Clopper–Pearson Beta quantiles and Wilson score intervals.
 
 ---
 
 ## 6. DC–35+ GHz RF-Photonic Signal Integrity (`rf_photonic_si.py`)
 
 1. **Quasi-TEM CPW & Conductor-Backed CPW:** Characteristic impedance $Z_0$ and effective permittivity $\varepsilon_{\text{eff}}$ are computed via complete elliptic integrals $K(k)/K(k')$ (conformal-mapping formulation) on finite-thickness dielectric substrates (RT5880 and high-resistivity Si). Conductor skin-effect attenuation ($\propto \sqrt{f}$ at high frequency) and dielectric loss ($\propto f \tan\delta$) are evaluated analytically.
-2. **Broadband Bias-Tee 2-Port ABCD Cascade:** Series DC-blocking capacitor ($C, \text{ESR}, \text{ESL}$), 2-stage damped shunt RF choke, launch pad capacitance, and finite-length lossy 50 $\Omega$ CPW access lines are cascaded via $2\times 2$ ABCD matrices and converted to full 2-port $(S_{11}, S_{21}, S_{12}, S_{22})$. Because every branch has $\operatorname{Re}(Z) \ge 0$ and $\operatorname{Re}(Y) \ge 0$, reciprocity ($S_{12} = S_{21}$) and strict passivity on both ports ($|S_{11}|^2 + |S_{21}|^2 \le 1$ and $|S_{22}|^2 + |S_{12}|^2 \le 1$) are verified at every frequency and Monte Carlo trial.
-3. **4-Port Coupled-Line Crosstalk (DC–40 GHz):** Exact even/odd-mode 2-port superposition yields $S_{11} = \frac{1}{2}(S_{11e} + S_{11o})$, $S_{21} = \frac{1}{2}(S_{21e} + S_{21o})$, $\mathrm{NEXT} = S_{31} = \frac{1}{2}(S_{11e} - S_{11o})$, and $\mathrm{FEXT} = S_{41} = \frac{1}{2}(S_{21e} - S_{21o})$, guaranteeing strict 4-port passivity $|S_{11}|^2 + |S_{21}|^2 + |S_{31}|^2 + |S_{41}|^2 \le 1$ and exact zero FEXT in the homogeneous limit ($\varepsilon_{\text{eff},e} = \varepsilon_{\text{eff},o}$).
+2. **Broadband Bias-Tee 2-Port ABCD Cascade & Full SVD Passivity:** Series DC-blocking capacitor ($C, \text{ESR}, \text{ESL}$), 2-stage damped shunt RF choke, launch pad capacitance, and finite-length lossy 50 $\Omega$ CPW access lines are cascaded via $2\times 2$ ABCD matrices and converted to full $\mathbf{S}_{2\times 2}(f)$. Reciprocity ($S_{12} = S_{21}$), port-power sums, and full matrix passivity ($\mathbf{I} - \mathbf{S}^\dagger\mathbf{S} \succeq 0 \iff \sigma_{\max}(\mathbf{S}_{2\times 2}) \le 1$) are verified at every frequency and Monte Carlo trial.
+3. **4-Port Coupled-Line Crosstalk (DC–40 GHz):** Parametric even/odd-mode 2-port superposition (with optional first-order logarithmic effective-permittivity dispersion anchored at 20 GHz) assembles the full symmetric $4\times 4$ scattering matrix $\mathbf{S}_{4\times 4}(f)$, verifying $\sigma_{\max}(\mathbf{S}_{4\times 4}) \le 1$ across DC–40 GHz and exact zero FEXT when modal forward transmissions coincide ($\varepsilon_{\text{eff},e} = \varepsilon_{\text{eff},o}$ and matched modal loss/impedance).
 
 ---
 

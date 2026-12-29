@@ -29,6 +29,7 @@ if str(SRC_DIR) not in sys.path:
 from optical_io_modeling import (
     CdrSimulationConfig,
     CoherentReceiverParams,
+    DirectDetectionReceiverParams,
     WdmLinkBudgetParams,
     coherent_snr_db,
     compute_wdm_link_budget,
@@ -36,12 +37,12 @@ from optical_io_modeling import (
     fit_heterodyne_linearity_slope,
     optical_energy_per_bit,
     rectangular_pulse_response,
+    required_imdd_average_power_w,
     required_pam_snr_linear,
-    required_signal_power_w,
     run_cdr_monte_carlo,
     shot_noise_clearance_db,
     shot_noise_limit_snr_linear,
-    sweep_high_baud_equalization_energy,
+    sweep_imdd_high_baud_equalization_energy,
     theoretical_pam_ber,
     watts_to_dbm,
 )
@@ -265,35 +266,54 @@ def main() -> None:
         bbox={"boxstyle": "round,pad=0.38", "facecolor": "#f8fafc", "edgecolor": "#cbd5e1"},
     )
 
-    # Panel (b): Modeled 50 GBd PAM4 equalization energy trade-off (<20 aJ/bit target)
+    # Panel (b): Modeled Zero-LO Unipolar IM/DD 50 GBd PAM4 equalization energy trade-off
+    # Strictly separated from LO-assisted coherent detection (P_LO = 0 W)
     bw_ratios_ffe = np.concatenate(([0.23], np.arange(0.24, 0.701, 0.02)))
     bw_ratios_dfe = np.arange(0.20, 0.701, 0.02)
-    sweep_ffe = sweep_high_baud_equalization_energy(
-        bw_ratios_ffe, baud_rate_gbd=50.0, pam_order=4, n_ffe=9, n_dfe=0, filter_type="bessel4"
+    imdd_rx = DirectDetectionReceiverParams(
+        wavelength_nm=1550.0,
+        quantum_efficiency=0.85,
+        electrical_nep_w_per_sqrt_hz=1.12e-14,
     )
-    sweep_dfe = sweep_high_baud_equalization_energy(
-        bw_ratios_dfe, baud_rate_gbd=50.0, pam_order=4, n_ffe=9, n_dfe=3, filter_type="bessel4"
+    sweep_ffe = sweep_imdd_high_baud_equalization_energy(
+        bw_ratios_ffe,
+        baud_rate_gbd=50.0,
+        pam_order=4,
+        n_ffe=9,
+        n_dfe=0,
+        receiver=imdd_rx,
+        filter_type="bessel4",
     )
-    bw_ghz_ffe = [r["receiver_bw_ghz"] for r in sweep_ffe]
-    bw_ghz_dfe = [r["receiver_bw_ghz"] for r in sweep_dfe]
-    eb_ffe = [r["rx_energy_aj_per_bit"] for r in sweep_ffe]
-    eb_dfe = [r["rx_energy_aj_per_bit"] for r in sweep_dfe]
+    sweep_dfe = sweep_imdd_high_baud_equalization_energy(
+        bw_ratios_dfe,
+        baud_rate_gbd=50.0,
+        pam_order=4,
+        n_ffe=9,
+        n_dfe=3,
+        receiver=imdd_rx,
+        filter_type="bessel4",
+    )
+    bw_ghz_ffe = [float(r["receiver_bw_ghz"]) for r in sweep_ffe]
+    bw_ghz_dfe = [float(r["receiver_bw_ghz"]) for r in sweep_dfe]
+    eb_ffe = [float(r["rx_energy_aj_per_bit"]) for r in sweep_ffe]
+    eb_dfe = [float(r["rx_energy_aj_per_bit"]) for r in sweep_dfe]
 
-    # Shot-noise-limited zero-ISI floor at 50 GBd PAM4 (KP4 BER 2.4e-4)
-    rx_50g = CoherentReceiverParams(lo_power_w=50e-6, quantum_efficiency=0.85, detection_mode="heterodyne")
-    p_floor = required_signal_power_w(required_pam_snr_linear(2.4e-4, 4), 50e9, rx_50g)
+    # Zero-LO unipolar IM/DD zero-ISI baseline at 50 GBd PAM4 (KP4 BER 2.4e-4, B_n = 25 GHz)
+    p_floor = required_imdd_average_power_w(
+        required_pam_snr_linear(2.4e-4, 4), 25e9, pam_order=4, params=imdd_rx
+    )
     eb_floor = optical_energy_per_bit(p_floor, 100e9, 1550.0)["energy_aj_per_bit"]
 
     ax4.axhspan(0.0, 20.0, color="#dcfce7", alpha=0.45, label="<20 aJ/bit Optical Energy Target")
     ax4.axhline(20.0, color="#15803d", linestyle="--", lw=1.4)
-    ax4.axhline(eb_floor, color="#64748b", linestyle=":", lw=1.5, label=f"Zero-ISI Shot-Noise Floor ({eb_floor:.1f} aJ/bit)")
-    ax4.plot(bw_ghz_ffe, eb_ffe, "s-", color="#2563eb", lw=2.0, ms=4.2, label="9-Tap MMSE-FFE")
-    ax4.plot(bw_ghz_dfe, eb_dfe, "o-", color="#0f766e", lw=2.3, ms=4.5, label="9-Tap FFE + 3-Tap DFE")
-    ax4.set_title("(b) Modeled 50 GBd PAM4 Optical Energy vs. Channel BW")
-    ax4.set_xlabel("Channel 3-dB Bandwidth $f_{3\\mathrm{dB}}$ [GHz] (50 GBd = 100 Gb/s/lane)")
-    ax4.set_ylabel("Modeled Received Optical Energy [aJ/bit]")
+    ax4.axhline(eb_floor, color="#64748b", linestyle=":", lw=1.5, label=f"Zero-ISI IM/DD Baseline ({eb_floor:.1f} aJ/bit)")
+    ax4.plot(bw_ghz_ffe, eb_ffe, "s-", color="#2563eb", lw=2.0, ms=4.2, label="9-Tap MMSE-FFE (Zero-LO IM/DD)")
+    ax4.plot(bw_ghz_dfe, eb_dfe, "o-", color="#0f766e", lw=2.3, ms=4.5, label="9-Tap FFE + 3-Tap DFE (Zero-LO IM/DD)")
+    ax4.set_title("(b) Modeled Zero-LO IM/DD 50 GBd PAM4 Energy vs. BW")
+    ax4.set_xlabel("Channel 3-dB Bandwidth $f_{3\\mathrm{dB}}$ [GHz] (50 GBd = 100 Gb/s/lane, $P_{\\mathrm{LO}}=0$)")
+    ax4.set_ylabel("Modeled Avg. Received Optical Energy [aJ/bit]")
     ax4.set_xlim(9.5, 36.0)
-    ax4.set_ylim(0.0, 34.0)
+    ax4.set_ylim(0.0, max(56.0, float(np.max(eb_ffe)) * 1.08))
     ax4.legend(loc="upper right", frameon=True, framealpha=0.92, fontsize=8.3)
 
     idx_12ghz_dfe = int(np.argmin(np.abs(np.array(bw_ghz_dfe) - 12.0)))
@@ -303,7 +323,7 @@ def main() -> None:
     ax4.annotate(
         f"12 GHz ($0.24 R_s$):\nDFE = {eb_dfe[idx_12ghz_dfe]:.1f} vs. FFE = {eb_ffe[idx_12ghz_ffe]:.1f} aJ/bit",
         xy=(bw_ghz_dfe[idx_12ghz_dfe], eb_dfe[idx_12ghz_dfe]),
-        xytext=(15.5, 16.5),
+        xytext=(16.0, 31.5),
         fontsize=8.1,
         color="#0f766e",
         fontweight="bold",
@@ -312,7 +332,7 @@ def main() -> None:
     ax4.annotate(
         f"25 GHz ($0.5 R_s$): {eb_dfe[idx_25ghz_dfe]:.1f} aJ/bit",
         xy=(bw_ghz_dfe[idx_25ghz_dfe], eb_dfe[idx_25ghz_dfe]),
-        xytext=(23.0, 10.5),
+        xytext=(22.5, 15.0),
         fontsize=8.2,
         color="#0f766e",
         fontweight="bold",
@@ -356,14 +376,16 @@ def main() -> None:
             "dfe_ber": round(ref_eq["dfe_ber"], 5),
         },
         "wdm_5gbd_scaling": wdm_5gbd_summary,
-        "modeled_50gbd_pam4_equalization_tradeoff": {
+        "modeled_50gbd_imdd_pam4_equalization_tradeoff": {
+            "detection_architecture": "imdd_unipolar_zero_lo",
+            "lo_power_uw": 0.0,
             "zero_isi_floor_aj_per_bit": round(eb_floor, 2),
             "at_12ghz_0p24rs_ffe_aj_per_bit": round(eb_ffe[idx_12ghz_ffe], 2),
             "at_12ghz_0p24rs_dfe_aj_per_bit": round(eb_dfe[idx_12ghz_dfe], 2),
             "at_25ghz_0p50rs_ffe_aj_per_bit": round(eb_ffe[idx_25ghz_ffe], 2),
             "at_25ghz_0p50rs_dfe_aj_per_bit": round(eb_dfe[idx_25ghz_dfe], 2),
             "at_25ghz_0p50rs_dfe_eq_penalty_db": round(
-                sweep_dfe[idx_25ghz_dfe]["equalization_penalty_db"], 2
+                float(sweep_dfe[idx_25ghz_dfe]["equalization_penalty_db"]), 2
             ),
         },
         "cdr_monte_carlo_pam4": {

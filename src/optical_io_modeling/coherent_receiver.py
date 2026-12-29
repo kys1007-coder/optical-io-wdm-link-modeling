@@ -287,3 +287,78 @@ def fit_heterodyne_linearity_slope(
         "decades_spanned": float(math.log10(float(np.max(p)) / float(np.min(p)))),
         "r_squared": float(r_squared),
     }
+
+
+@dataclass(frozen=True)
+class ElectrothermalBolometerParams:
+    """Voltage-mode waveguide-integrated coherent bolometer parameters into R_L.
+
+    Separates electrothermal voltage transduction (Phi_photon -> dT_e -> dR -> dV_RF)
+    from the effective photocurrent photodiode model ``CoherentReceiverParams``.
+    Default values correspond to a calibrated 1550 nm balanced waveguide bolometer
+    operating point (1.031 uW guided LO/detector, 34.50 dB clearance at 100 MHz,
+    eta_het = 0.751 at 80 MHz, 1.01e4 V/W stand-alone loaded responsivity into 50 Ohm).
+    """
+
+    wavelength_nm: float = 1550.0
+    loaded_responsivity_v_per_w: float = 1.01e4
+    heterodyne_quantum_efficiency: float = 0.751
+    lo_power_w: float = 1.031e-6
+    load_impedance_ohm: float = 50.0
+    standalone_voltage_noise_v_per_sqrt_hz: float = 113.57e-12
+    blocked_elec_psd_dbm_per_hz: float = -162.28
+    illuminated_psd_dbm_per_hz: float = -127.78
+
+    def __post_init__(self) -> None:
+        if self.wavelength_nm <= 0.0:
+            raise ValueError("wavelength_nm must be strictly positive.")
+        if self.loaded_responsivity_v_per_w <= 0.0:
+            raise ValueError("loaded_responsivity_v_per_w must be strictly positive.")
+        if not (0.0 < self.heterodyne_quantum_efficiency <= 1.0):
+            raise ValueError("heterodyne_quantum_efficiency must lie in (0, 1].")
+        if self.lo_power_w < 0.0:
+            raise ValueError("lo_power_w must be non-negative.")
+        if self.load_impedance_ohm <= 0.0:
+            raise ValueError("load_impedance_ohm must be strictly positive.")
+        if self.standalone_voltage_noise_v_per_sqrt_hz <= 0.0:
+            raise ValueError("standalone_voltage_noise_v_per_sqrt_hz must be strictly positive.")
+
+    @property
+    def blocked_voltage_noise_v_per_sqrt_hz(self) -> float:
+        """Input-referred stand-alone electrical voltage noise density [V/sqrt(Hz)]."""
+        return self.standalone_voltage_noise_v_per_sqrt_hz
+
+    @property
+    def direct_detection_nep_w_per_sqrt_hz(self) -> float:
+        """Blocked-input stand-alone direct-detection NEP [W/sqrt(Hz)].
+
+        Must NOT be conflated with LO-background-referred heterodyne sensitivity.
+        """
+        return self.blocked_voltage_noise_v_per_sqrt_hz / self.loaded_responsivity_v_per_w
+
+    @property
+    def shot_noise_clearance_db(self) -> float:
+        """Illuminated-to-blocked noise PSD clearance C = S_on - S_elec [dB]."""
+        return float(self.illuminated_psd_dbm_per_hz - self.blocked_elec_psd_dbm_per_hz)
+
+    @property
+    def quantum_limit_penalty_db(self) -> float:
+        """Input-referred penalty 10*log10(1 / eta_het) relative to ideal SSB heterodyne [dB]."""
+        return float(10.0 * math.log10(1.0 / self.heterodyne_quantum_efficiency))
+
+
+def bolometer_heterodyne_snr_linear(
+    signal_power_w: ArrayLike,
+    enbw_hz: float,
+    params: ElectrothermalBolometerParams = ElectrothermalBolometerParams(),
+) -> NDArray[np.float64]:
+    """Return calibrated LO-on heterodyne SNR = eta_het * P_sig / (h * nu * B_ENBW)."""
+    if params.lo_power_w <= 0.0:
+        raise ValueError("Calibrated heterodyne SNR requires a positive lo_power_w.")
+    if enbw_hz <= 0.0:
+        raise ValueError("enbw_hz must be strictly positive.")
+    p_sig = np.asarray(signal_power_w, dtype=np.float64)
+    if np.any(p_sig < 0.0):
+        raise ValueError("signal_power_w must be non-negative.")
+    h_nu = photon_energy_j(params.wavelength_nm)
+    return params.heterodyne_quantum_efficiency * p_sig / (h_nu * enbw_hz)

@@ -74,13 +74,18 @@ def test_bias_tee_strict_passivity_and_240_trial_mc_passband() -> None:
     freqs = np.logspace(np.log10(5e6), np.log10(25e9), 200)
     nom = bias_tee_s_parameters(freqs, BiasTeeParams())
 
-    # Strict passivity on BOTH ports: |S11|^2 + |S21|^2 <= 1 and |S22|^2 + |S12|^2 <= 1
+    # Strict 2-port SVD passivity (I - S^H S >= 0 <=> sigma_max(S) <= 1) and port power sums
     assert np.all(np.abs(nom["s21"]) <= 1.0 + 1e-12)
     assert np.all(nom["passivity_sum_port1"] <= 1.0 + 1e-12)
     assert np.all(nom["passivity_sum_port2"] <= 1.0 + 1e-12)
     assert np.all(nom["passivity_sum"] <= 1.0 + 1e-12)
+    assert float(nom["max_singular_value"]) <= 1.0 + 1e-12
     assert np.allclose(nom["s21"], nom["s12"], atol=1e-12)
     assert float(np.max(nom["insertion_loss_db"])) < 0.20
+
+    # Scalar frequency input is also accepted cleanly
+    nom_scalar = bias_tee_s_parameters(1.0e9, BiasTeeParams())
+    assert float(nom_scalar["max_singular_value"]) <= 1.0 + 1e-12
 
     # Invalid passive parameters must raise ValueError
     with pytest.raises(ValueError):
@@ -94,16 +99,22 @@ def test_bias_tee_strict_passivity_and_240_trial_mc_passband() -> None:
     mc = run_bias_tee_monte_carlo(freqs, n_trials=240, seed=2026)
     assert mc["n_trials"] == 240
     assert mc["max_passivity_sum"] <= 1.0 + 1e-12
+    assert mc["max_singular_value"] <= 1.0 + 1e-12
     assert mc["global_p95_il_db"] < 0.25
     assert mc["global_worst_il_db"] < 0.25
 
 
 def test_coupled_line_passivity_homogeneous_fext_and_hf_scaling() -> None:
-    freqs = np.linspace(0.05e9, 40e9, 400)
+    freqs = np.linspace(0.0, 40e9, 401)
     res = coupled_line_crosstalk(freqs, CoupledLineParams())
 
-    # Strict 4-port passivity across DC-40 GHz
+    # Strict full 4-port SVD passivity (sigma_max(S_4x4) <= 1) across DC-40 GHz (including 0 Hz)
     assert np.all(res["passivity_sum"] <= 1.0 + 1e-12)
+    assert float(res["max_singular_value"]) <= 1.0 + 1e-12
+    # First-order logarithmic effective-permittivity dispersion modifies HF phase
+    res_nodisp = coupled_line_crosstalk(freqs, CoupledLineParams(logarithmic_dispersion=False))
+    assert float(res_nodisp["max_singular_value"]) <= 1.0 + 1e-12
+    assert not np.allclose(res["s21"], res_nodisp["s21"])
     # Crosstalk grows monotonically with frequency in the electrically short low-frequency regime
     low_f = np.array([0.1e9, 0.5e9, 1.0e9, 2.0e9])
     res_low = coupled_line_crosstalk(low_f, CoupledLineParams())

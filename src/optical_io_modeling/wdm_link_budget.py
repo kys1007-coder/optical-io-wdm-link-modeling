@@ -19,6 +19,7 @@ from .coherent_receiver import (
     C_LIGHT,
     CoherentReceiverParams,
     optical_energy_per_bit,
+    photon_energy_j,
     required_signal_power_w,
     watts_to_dbm,
 )
@@ -245,6 +246,125 @@ def solve_equalization_penalty_db(
     }
 
 
+@dataclass(frozen=True)
+class DirectDetectionReceiverParams:
+    """Zero-LO unipolar Intensity-Modulation / Direct-Detection (IM/DD) receiver model.
+
+    Strictly separates unipolar direct-detection PAM-M links (P_LO = 0 W, optical
+    power levels P_m >= 0) from LO-assisted coherent heterodyne/homodyne links.
+    """
+
+    wavelength_nm: float = 1550.0
+    quantum_efficiency: float = 0.85
+    electrical_nep_w_per_sqrt_hz: float = 1.12e-14
+    excess_noise_factor: float = 1.0
+    extinction_ratio_db: float | None = None  # None => ideal infinite extinction (P_min = 0)
+
+    def __post_init__(self) -> None:
+        if self.wavelength_nm <= 0.0:
+            raise ValueError("wavelength_nm must be strictly positive.")
+        if not (0.0 < self.quantum_efficiency <= 1.0):
+            raise ValueError("quantum_efficiency must lie in (0, 1].")
+        if self.electrical_nep_w_per_sqrt_hz <= 0.0:
+            raise ValueError("electrical_nep_w_per_sqrt_hz must be strictly positive.")
+        if self.excess_noise_factor < 1.0:
+            raise ValueError("excess_noise_factor must be >= 1.0.")
+        if self.extinction_ratio_db is not None and self.extinction_ratio_db <= 0.0:
+            raise ValueError("extinction_ratio_db must be positive when specified.")
+
+    @property
+    def oma_penalty_factor(self) -> float:
+        """Return (r_e - 1) / (r_e + 1) relating OMA = 2 * factor * P_avg."""
+        if self.extinction_ratio_db is None:
+            return 1.0
+        r_e = 10.0 ** (self.extinction_ratio_db / 10.0)
+        return (r_e - 1.0) / (r_e + 1.0)
+
+
+def required_imdd_average_power_w(
+    target_snr_linear: float,
+    noise_bandwidth_hz: float,
+    pam_order: int = 4,
+    params: DirectDetectionReceiverParams = DirectDetectionReceiverParams(),
+) -> float:
+    """Solve exact required average received optical power P_avg [W] for unipolar IM/DD PAM-M.
+
+    For equiprobable unipolar PAM-M levels spanning OMA = 2 * eta_ER * P_avg, the AC
+    optical variance is ((M + 1) / (3 * (M - 1))) * (eta_ER * P_avg)^2. Balancing this
+    against input-referred thermal/electrical NEP^2 and mean-power photon shot noise
+    (2 * h * nu * F / eta) * P_avg over ``noise_bandwidth_hz`` gives an exact quadratic.
+    """
+    if target_snr_linear < 0.0:
+        raise ValueError("target_snr_linear must be non-negative.")
+    if noise_bandwidth_hz <= 0.0:
+        raise ValueError("noise_bandwidth_hz must be strictly positive.")
+    if pam_order < 2 or (pam_order & (pam_order - 1)) != 0:
+        raise ValueError("pam_order must be a power of 2 >= 2.")
+    if target_snr_linear == 0.0:
+        return 0.0
+
+    eta_er = params.oma_penalty_factor
+    a_coeff = ((pam_order + 1.0) / (3.0 * (pam_order - 1.0))) * (eta_er**2)
+    h_nu = photon_energy_j(params.wavelength_nm)
+    b_coeff = (
+        target_snr_linear
+        * noise_bandwidth_hz
+        * (2.0 * h_nu * params.excess_noise_factor / params.quantum_efficiency)
+    )
+    c_coeff = target_snr_linear * noise_bandwidth_hz * (params.electrical_nep_w_per_sqrt_hz**2)
+    return float((b_coeff + math.sqrt(b_coeff * b_coeff + 4.0 * a_coeff * c_coeff)) / (2.0 * a_coeff))
+
+
+def sweep_imdd_high_baud_equalization_energy(
+    bw_ratios: NDArray[np.float64] | list[float],
+    baud_rate_gbd: float = 50.0,
+    pam_order: int = 4,
+    n_ffe: int = 9,
+    n_dfe: int = 3,
+    target_ber: float = 2.4e-4,
+    receiver: DirectDetectionReceiverParams | None = None,
+    filter_type: Literal["rc", "bessel4"] = "bessel4",
+) -> list[dict[str, float | str]]:
+    """Sweep normalized receiver bandwidth f_3dB / R_s for zero-LO unipolar IM/DD PAM-M.
+
+    Strictly models unipolar direct detection (P_LO = 0 W, B_n = 0.5 * R_s baseband
+    Nyquist reference bandwidth) without coherent local-oscillator conflation.
+    """
+    rx = receiver if receiver is not None else DirectDetectionReceiverParams()
+    bits_per_sym = int(round(math.log2(pam_order)))
+    bit_rate_bps = baud_rate_gbd * 1e9 * bits_per_sym
+    bw_hz = 0.5 * baud_rate_gbd * 1e9
+
+    rows: list[dict[str, float | str]] = []
+    for ratio in bw_ratios:
+        eq_res = solve_equalization_penalty_db(
+            float(ratio),
+            target_ber=target_ber,
+            pam_order=pam_order,
+            n_ffe=n_ffe,
+            n_dfe=n_dfe,
+            filter_type=filter_type,
+        )
+        req_snr_lin = 10.0 ** (eq_res["required_input_snr_db"] / 10.0)
+        p_rx_w = required_imdd_average_power_w(req_snr_lin, bw_hz, pam_order=pam_order, params=rx)
+        eb = optical_energy_per_bit(p_rx_w, bit_rate_bps, wavelength_nm=rx.wavelength_nm)
+        rows.append(
+            {
+                **eq_res,
+                "detection_architecture": "imdd_unipolar_zero_lo",
+                "receiver_bw_ghz": float(ratio) * baud_rate_gbd,
+                "lo_power_uw": 0.0,
+                "lo_energy_aj_per_bit": 0.0,
+                "rx_sensitivity_w": p_rx_w,
+                "rx_sensitivity_dbm": float(watts_to_dbm(p_rx_w)),
+                "rx_energy_aj_per_bit": eb["energy_aj_per_bit"],
+                "total_optical_energy_aj_per_bit": eb["energy_aj_per_bit"],
+                "rx_photons_per_bit": eb["photons_per_bit"],
+            }
+        )
+    return rows
+
+
 def sweep_high_baud_equalization_energy(
     bw_ratios: NDArray[np.float64] | list[float],
     baud_rate_gbd: float = 50.0,
@@ -254,11 +374,12 @@ def sweep_high_baud_equalization_energy(
     target_ber: float = 2.4e-4,
     receiver: CoherentReceiverParams | None = None,
     filter_type: Literal["rc", "bessel4"] = "bessel4",
-) -> list[dict[str, float]]:
-    """Sweep normalized receiver bandwidth f_3dB / R_s at high baud (e.g., 50 GBd PAM4).
+) -> list[dict[str, float | str]]:
+    """Sweep normalized receiver bandwidth f_3dB / R_s under an LO-assisted coherent reference.
 
-    Maps equalizer penalty directly to received optical energy per bit [aJ/bit]
-    under a coherent shot-noise-limited receiver model.
+    Explicitly reports both received signal energy per bit (P_S / R_b) and unmodulated
+    LO optical energy per bit (P_LO / R_b) so finite-LO overhead is never hidden. For
+    zero-LO unipolar direct-detection PAM4 links, use ``sweep_imdd_high_baud_equalization_energy``.
     """
     rx = (
         receiver
@@ -266,16 +387,17 @@ def sweep_high_baud_equalization_energy(
         else CoherentReceiverParams(
             wavelength_nm=1550.0,
             quantum_efficiency=0.85,
-            lo_power_w=50e-6,  # 50 uW LO keeps 50 GBd far below finite-LO saturation
+            lo_power_w=50e-6,  # Explicit strong-LO coherent reference (500 aJ/bit LO @ 100 Gb/s)
             electrical_nep_w_per_sqrt_hz=1.051e-14,
-            detection_mode="heterodyne",
+            detection_mode="homodyne",
         )
     )
     bits_per_sym = int(round(math.log2(pam_order)))
     bit_rate_bps = baud_rate_gbd * 1e9 * bits_per_sym
     bw_hz = baud_rate_gbd * 1e9 if rx.detection_mode == "heterodyne" else 0.5 * baud_rate_gbd * 1e9
+    lo_eb = optical_energy_per_bit(rx.lo_power_w, bit_rate_bps, wavelength_nm=rx.wavelength_nm)
 
-    rows: list[dict[str, float]] = []
+    rows: list[dict[str, float | str]] = []
     for ratio in bw_ratios:
         eq_res = solve_equalization_penalty_db(
             float(ratio),
@@ -291,10 +413,14 @@ def sweep_high_baud_equalization_energy(
         rows.append(
             {
                 **eq_res,
+                "detection_architecture": f"coherent_{rx.detection_mode}",
                 "receiver_bw_ghz": float(ratio) * baud_rate_gbd,
+                "lo_power_uw": rx.lo_power_w * 1e6,
+                "lo_energy_aj_per_bit": lo_eb["energy_aj_per_bit"],
                 "rx_sensitivity_w": p_rx_w,
                 "rx_sensitivity_dbm": float(watts_to_dbm(p_rx_w)),
                 "rx_energy_aj_per_bit": eb["energy_aj_per_bit"],
+                "total_optical_energy_aj_per_bit": eb["energy_aj_per_bit"] + lo_eb["energy_aj_per_bit"],
                 "rx_photons_per_bit": eb["photons_per_bit"],
             }
         )

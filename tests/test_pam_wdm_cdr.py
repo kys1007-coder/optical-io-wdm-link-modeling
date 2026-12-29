@@ -28,10 +28,13 @@ from optical_io_modeling.pam_equalization import (
     theoretical_pam_ber,
 )
 from optical_io_modeling.wdm_link_budget import (
+    DirectDetectionReceiverParams,
     WdmLinkBudgetParams,
     c_band_wdm_grid_nm,
     compute_wdm_link_budget,
+    required_imdd_average_power_w,
     sweep_high_baud_equalization_energy,
+    sweep_imdd_high_baud_equalization_energy,
 )
 
 
@@ -152,11 +155,30 @@ def test_wdm_throughput_and_50gbd_energy_budget_identities() -> None:
         rel_tol=1e-12,
     )
 
-    # Modeled 50 GBd PAM4 sweep: wider BW lowers equalization penalty and stays <20 aJ/bit at 0.50*R_s
+    # Modeled 50 GBd PAM4 sweeps: strict separation between zero-LO IM/DD and LO-assisted coherent
+    imdd_sweep = sweep_imdd_high_baud_equalization_energy(
+        [0.24, 0.35, 0.50], baud_rate_gbd=50.0, pam_order=4
+    )
+    imdd_penalties = [float(row["equalization_penalty_db"]) for row in imdd_sweep]
+    assert imdd_penalties[0] > imdd_penalties[1] > imdd_penalties[2]
+    assert all(row["lo_power_uw"] == 0.0 for row in imdd_sweep)
+    assert all(row["lo_energy_aj_per_bit"] == 0.0 for row in imdd_sweep)
+    assert float(imdd_sweep[2]["rx_energy_aj_per_bit"]) < 20.0
+
+    # Finite extinction ratio increases required IM/DD average optical power monotonically
+    p_inf_er = required_imdd_average_power_w(100.0, 25e9, pam_order=4)
+    p_6db_er = required_imdd_average_power_w(
+        100.0, 25e9, pam_order=4, params=DirectDetectionReceiverParams(extinction_ratio_db=6.0)
+    )
+    assert p_6db_er > p_inf_er
+
+    # Coherent reference sweep explicitly discloses LO power and LO energy per bit
     sweep = sweep_high_baud_equalization_energy([0.24, 0.35, 0.50], baud_rate_gbd=50.0, pam_order=4)
-    penalties = [row["equalization_penalty_db"] for row in sweep]
+    penalties = [float(row["equalization_penalty_db"]) for row in sweep]
     assert penalties[0] > penalties[1] > penalties[2]
-    assert sweep[2]["rx_energy_aj_per_bit"] < 20.0
+    assert float(sweep[2]["rx_energy_aj_per_bit"]) < 20.0
+    assert float(sweep[2]["lo_energy_aj_per_bit"]) == pytest.approx(500.0, rel=1e-9)
+    assert float(sweep[2]["total_optical_energy_aj_per_bit"]) > 500.0
 
 
 @pytest.mark.parametrize("ted_type", ["mueller_muller", "early_late"])
@@ -227,7 +249,23 @@ def test_cdr_awgn_noise_calibration_and_pam8_tracking() -> None:
     assert abs(res_pam8.final_mean_phase_error_ui) < 0.02
     assert res_pam8.ber < 1e-3
 
+    # Channel-matched front-end noise kernel option also runs cleanly and locks
+    res_ch_noise = run_cdr_monte_carlo(
+        CdrSimulationConfig(
+            n_bits=12_000,
+            pam_order=4,
+            snr_db=22.0,
+            bw_ratio=0.60,
+            noise_filter="channel_matched",
+            initial_phase_offset_ui=0.12,
+            seed=2026,
+        )
+    )
+    assert abs(res_ch_noise.final_mean_phase_error_ui) < 0.06
+
     # Config validation checks
+    with pytest.raises(ValueError):
+        CdrSimulationConfig(noise_filter="invalid")  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         CdrSimulationConfig(phase_step_fraction=1.2)
     with pytest.raises(ValueError):

@@ -170,12 +170,13 @@ def main() -> None:
     ax2.set_xlabel("Frequency (5 MHz – 25 GHz)")
     ax2.set_ylabel("Insertion Loss $-20\\log_{10}|S_{21}|$ [dB]")
     ax2.legend(loc="upper left", frameon=True, framealpha=0.92)
+    sv_cmp = "<= 1" if float(mc["max_singular_value"]) <= 1.0 + 1e-12 else "> 1"
     ax2.text(
         0.97,
         0.08,
         f"Global P95 IL: {mc['global_p95_il_db']:.3f} dB\n"
         f"Global Max IL: {mc['global_worst_il_db']:.3f} dB\n"
-        f"Passivity max: {mc['max_passivity_sum']:.4f} <= 1",
+        f"SVD $\\sigma_{{\\max}}(S)$: {mc['max_singular_value']:.4f} {sv_cmp}",
         transform=ax2.transAxes,
         ha="right",
         va="bottom",
@@ -227,6 +228,7 @@ def main() -> None:
             "global_worst_il_db": round(float(mc["global_worst_il_db"]), 4),
             "worst_return_loss_db": round(float(mc["worst_return_loss_db"]), 2),
             "max_passivity_sum": round(float(mc["max_passivity_sum"]), 6),
+            "max_singular_value": round(float(mc["max_singular_value"]), 6),
         },
         "coupled_line_crosstalk_dc_to_35ghz": {
             "tight_pitch_worst_next_dc_35ghz_db": round(
@@ -237,6 +239,8 @@ def main() -> None:
                 float(np.max(xt_guard["next_db"][mask_dc_35g])), 2
             ),
             "guard_grounded_fext_35ghz_db": round(float(xt_guard["fext_db"][idx_35g]), 2),
+            "tight_max_singular_value_4x4": round(float(xt_tight["max_singular_value"]), 6),
+            "guard_max_singular_value_4x4": round(float(xt_guard["max_singular_value"]), 6),
         },
         "figure": str(fig_path.name),
     }

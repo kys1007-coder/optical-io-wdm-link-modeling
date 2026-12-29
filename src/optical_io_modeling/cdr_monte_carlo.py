@@ -87,6 +87,7 @@ class CdrSimulationConfig:
     kp: float = 0.015
     ki: float = 2.0e-4
     lock_settle_symbols: int = 1000
+    noise_filter: Literal["rrc", "channel_matched"] = "rrc"
     seed: int = 2026
     confidence: float = 0.95
 
@@ -114,6 +115,8 @@ class CdrSimulationConfig:
             raise ValueError("confidence must lie in (0, 1).")
         if self.kp <= 0.0 or self.ki < 0.0:
             raise ValueError("kp must be positive and ki must be non-negative.")
+        if self.noise_filter not in ("rrc", "channel_matched"):
+            raise ValueError("noise_filter must be 'rrc' or 'channel_matched'.")
 
 
 @dataclass(frozen=True)
@@ -182,12 +185,13 @@ def _rrc_noise_kernel(
 ) -> NDArray[np.float64]:
     """Return a unit-L2-norm Root-Raised-Cosine noise-shaping kernel.
 
-    Filtering oversampled white Gaussian noise with this kernel satisfies two
-    key properties simultaneously:
-      1. Its raised-cosine autocorrelation crosses zero at all nonzero integer
-         symbol spacings (k * sps), preserving exact symbol-spaced AWGN whiteness.
-      2. Adjacent oversampled samples are smoothly correlated so fractional linear
-         interpolation preserves noise variance sigma_n^2 without artificial SNR boost.
+    Filtering oversampled white Gaussian noise with this kernel satisfies:
+      1. Raised-cosine autocorrelation vanishes at nonzero integer symbol spacings
+         (k * sps) up to finite-window truncation, keeping integer-tick samples uncorrelated.
+      2. Adjacent oversampled ticks have lag-1 correlation rho_1 (~0.9728 at sps=8,
+         beta=0.35, half_span_symbols=4), so fractional linear interpolation yields
+         phase-dependent variance sigma_n^2 * [1 - 2*u*(1 - u)*(1 - rho_1)]
+         (~1.36% maximum variance dip at u = 0.5).
     """
     half = half_span_symbols * sps
     t = np.arange(-half, half + 1, dtype=np.float64) / float(sps)
@@ -242,11 +246,13 @@ def run_cdr_monte_carlo(config: CdrSimulationConfig) -> CdrSimulationResult:
     up[:: config.sps] = tx_syms
     rx_clean = np.convolve(up, kernel, mode="full")[: up.size + int(peak_offset) + config.sps]
 
-    # Add bandlimited matched-variance AWGN (symbol-spaced i.i.d. variance = 1 / snr_linear,
-    # smooth across oversampled ticks so fractional linear interpolation preserves variance)
+    # Add bandlimited AWGN scaled to symbol-spaced variance 1 / snr_linear
     snr_lin = 10.0 ** (config.snr_db / 10.0)
     sigma_n = math.sqrt(1.0 / snr_lin)
-    noise_kernel = _rrc_noise_kernel(config.sps)
+    if config.noise_filter == "rrc":
+        noise_kernel = _rrc_noise_kernel(config.sps)
+    else:
+        noise_kernel = kernel / math.sqrt(float(np.sum(kernel * kernel)))
     raw_noise = rng.normal(0.0, sigma_n, size=rx_clean.size + noise_kernel.size - 1)
     rx_noise = signal.oaconvolve(raw_noise, noise_kernel, mode="valid")
     rx_wave = rx_clean + rx_noise
