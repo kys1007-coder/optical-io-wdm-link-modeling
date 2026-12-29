@@ -27,6 +27,7 @@ from optical_io_modeling.pam_equalization import (
     required_pam_snr_linear,
     theoretical_pam_ber,
 )
+from optical_io_modeling.coherent_receiver import CoherentReceiverParams
 from optical_io_modeling.wdm_link_budget import (
     DirectDetectionReceiverParams,
     WdmLinkBudgetParams,
@@ -248,6 +249,68 @@ def test_cdr_awgn_noise_calibration_and_pam8_tracking() -> None:
     )
     assert abs(res_pam8.final_mean_phase_error_ui) < 0.02
     assert res_pam8.ber < 1e-3
+
+
+def test_synchronous_heterodyne_vs_homodyne_exact_3db_pam_quantum_limit() -> None:
+    # In the strong-LO shot-noise limit (P_LO >> P_S, S_shot >> S_elec), synchronous
+    # in-phase heterodyne demodulation rejects the orthogonal sin(omega_IF*t) noise
+    # quadrature, incurring the exact 3.0103 dB (2.0x) image-band penalty vs homodyne
+    # rather than a 6.02 dB (4.0x) unprojected passband CNR penalty.
+    rx_hom = CoherentReceiverParams(
+        lo_power_w=0.05, electrical_nep_w_per_sqrt_hz=1e-17, detection_mode="homodyne"
+    )
+    rx_het = CoherentReceiverParams(
+        lo_power_w=0.05, electrical_nep_w_per_sqrt_hz=1e-17, detection_mode="heterodyne"
+    )
+    b_hom = compute_wdm_link_budget(
+        WdmLinkBudgetParams(receiver=rx_hom, heterodyne_demod="synchronous_iq")
+    )
+    b_het_sync = compute_wdm_link_budget(
+        WdmLinkBudgetParams(receiver=rx_het, heterodyne_demod="synchronous_iq")
+    )
+    b_het_cnr = compute_wdm_link_budget(
+        WdmLinkBudgetParams(receiver=rx_het, heterodyne_demod="passband_cnr")
+    )
+    assert math.isclose(
+        b_het_sync.rx_sensitivity_w_per_ch / b_hom.rx_sensitivity_w_per_ch,
+        2.0,
+        rel_tol=1e-4,
+    )
+    assert math.isclose(
+        b_het_cnr.rx_sensitivity_w_per_ch / b_hom.rx_sensitivity_w_per_ch,
+        4.0,
+        rel_tol=1e-4,
+    )
+
+
+def test_hard_decision_dfe_error_propagation_vs_ideal_sinr_estimate() -> None:
+    # 1. At 14.0 GHz / 50 GBd (bw_ratio = 0.28), the ideal-feedback MMSE-DFE SINR target
+    # estimates 18.29 aJ/bit, while hard-decision time-domain DFE exhibits measurable
+    # decision-error propagation (>2.4e-4 at the unmargined ideal-feedback SNR).
+    h_14g, _, _ = rectangular_pulse_response(bw_ratio=0.28, filter_type="bessel4")
+    row_14g = sweep_imdd_high_baud_equalization_energy([0.28], baud_rate_gbd=50.0, pam_order=4)[0]
+    req_snr_14g_db = float(row_14g["required_input_snr_db"])
+    assert math.isclose(float(row_14g["rx_energy_aj_per_bit"]), 18.29, abs_tol=0.05)
+    res_14g_nom = evaluate_equalized_link(
+        h_14g, snr_db=req_snr_14g_db, pam_order=4, n_ffe=9, n_dfe=3, n_bits=160_000, seed=2026
+    )
+    assert res_14g_nom["dfe_ber"] > 2.4e-4
+
+    # 2. At 15.0 GHz / 50 GBd (bw_ratio = 0.30), even with hard-decision DFE feedback
+    # (+0.55 dB electrical SNR margin for error propagation), empirical BER closes <2.4e-4
+    # while average received optical energy remains strictly <20.0 aJ/bit.
+    h_15g, _, _ = rectangular_pulse_response(bw_ratio=0.30, filter_type="bessel4")
+    row_15g = sweep_imdd_high_baud_equalization_energy([0.30], baud_rate_gbd=50.0, pam_order=4)[0]
+    snr_15g_margined_db = float(row_15g["required_input_snr_db"]) + 0.55
+    res_15g = evaluate_equalized_link(
+        h_15g, snr_db=snr_15g_margined_db, pam_order=4, n_ffe=9, n_dfe=3, n_bits=160_000, seed=2026
+    )
+    p_15g_w = required_imdd_average_power_w(
+        10.0 ** (snr_15g_margined_db / 10.0), 25e9, pam_order=4, params=DirectDetectionReceiverParams()
+    )
+    e_15g_aj = (p_15g_w / 100e9) * 1e18
+    assert res_15g["dfe_ber"] < 2.4e-4
+    assert e_15g_aj < 20.0
 
     # Channel-matched front-end noise kernel option also runs cleanly and locks
     res_ch_noise = run_cdr_monte_carlo(

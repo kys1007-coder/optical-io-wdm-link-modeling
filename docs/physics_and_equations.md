@@ -70,7 +70,7 @@ Let $\mathbf{H} \in \mathbb{R}^{N_f \times (N_f + L_h - 1)}$ be the Toeplitz con
 $$\mathbf{w}^* = \left(\tilde{\mathbf{H}}\tilde{\mathbf{H}}^T + \sigma_n^2 \mathbf{I}_{N_f}\right)^{-1}\mathbf{h}_\Delta, \qquad \mathbf{b}^* = \mathbf{H}_{\text{fb}}^T \mathbf{w}^*$$
 Scaling both filters by the main cursor $c_\Delta = (\mathbf{H}^T \mathbf{w}^*)_\Delta$ yields the unbiased PAM slicer filters $(\tilde{\mathbf{w}}, \tilde{\mathbf{b}})$ with unbiased post-equalizer SINR:
 $$\mathrm{SINR}_{\text{unbiased}} = \frac{1}{\sum_{j \notin \{\Delta\} \cup \mathcal{F}} \tilde{c}_j^2 + \sigma_n^2 \|\tilde{\mathbf{w}}\|^2}$$
-Time-domain evaluation (`apply_ffe_dfe`) feeds back hard-decided symbols $\hat{a}_{k-j}$, capturing realistic DFE error propagation on severely band-limited channels.
+Time-domain evaluation (`apply_ffe_dfe`) feeds back hard-decided symbols $\hat{a}_{k-j}$, capturing realistic DFE error propagation on severely band-limited channels (whereas `solve_equalization_penalty_db` solves the analytical ideal-feedback MMSE-DFE SINR target; closing time-domain hard-decision BER at $2.4\times 10^{-4}$ requires a modest $\sim 0.3\text{–}0.6\text{ dB}$ electrical SNR margin for burst-error propagation).
 
 ---
 
@@ -81,7 +81,7 @@ $$R_{\text{gross,agg}} = N_{\text{ch}} \cdot R_s \cdot \log_2 M, \qquad R_{\text
 
 High-baud equalization sweeps strictly separate two detection architectures:
 - **Zero-LO Unipolar IM/DD (`DirectDetectionReceiverParams`, `sweep_imdd_high_baud_equalization_energy`):** Optical levels span $\mathrm{OMA} = 2\eta_{\text{ER}}\bar{P}_{\text{rx}}$ ($\eta_{\text{ER}} = \frac{r_e - 1}{r_e + 1}$, $P_{\text{LO}} = 0\text{ W}$) with AC optical variance $\frac{M+1}{3(M-1)}(\eta_{\text{ER}}\bar{P}_{\text{rx}})^2$. Under a mean-shot-noise AWGN-equivalent model over Nyquist reference bandwidth $B_n = R_s / 2$, required average power $\bar{P}_{\text{rx}}$ satisfies the exact quadratic $\frac{M+1}{3(M-1)}(\eta_{\text{ER}}\bar{P}_{\text{rx}})^2 = \gamma_s B_n \left(\mathrm{NEP}_{\text{elec}}^2 + \frac{2h\nu F}{\eta}\bar{P}_{\text{rx}}\right)$. (Level-dependent photon shot noise skews higher PAM levels in physical IM/DD links and requires separate level-dependent threshold modeling.)
-- **LO-Assisted Coherent Reference (`sweep_high_baud_equalization_energy`):** Inverts the full finite-LO coherent SNR formula and explicitly reports unmodulated LO optical energy $P_{\text{LO}} / R_b$ alongside received signal energy $P_S / R_b$.
+- **LO-Assisted Coherent Reference (`compute_wdm_link_budget`, `sweep_high_baud_equalization_energy`):** Under synchronous in-phase carrier demodulation (`heterodyne_demod="synchronous_iq"`), multiplying the IF passband ($B_{\text{IF}} = R_s$) by $\sqrt{2}\cos(\omega_{\text{IF}} t + \phi)$ and low-pass filtering to $B_{\text{bb}} = R_s / 2$ rejects the orthogonal $\sin(\omega_{\text{IF}} t + \phi)$ noise quadrature, yielding baseband decision-variable noise-equivalent bandwidth $B_{\text{eq}} = R_s / 2$ and the exact $+3.01\text{ dB}$ ($2\times$) homodyne-vs-heterodyne quantum-limit ratio ($\gamma_{s,\text{hom}} = 4\eta N_p$ vs. $\gamma_{s,\text{het,sync}} = 2\eta N_p$). Setting `heterodyne_demod="passband_cnr"` evaluates unprojected total IF passband CNR over $B_{\text{IF}} = R_s$. Unmodulated LO optical energy $P_{\text{LO}} / R_b$ is always reported alongside received signal energy $P_S / R_b$.
 
 ---
 

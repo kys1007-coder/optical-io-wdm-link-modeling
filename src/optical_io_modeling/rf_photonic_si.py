@@ -465,6 +465,9 @@ def run_bias_tee_monte_carlo(
         max_passivity = max(max_passivity, float(np.max(res["passivity_sum"])))
         max_sv = max(max_sv, float(res["max_singular_value"]))
 
+    trial_max_il = np.max(il_matrix, axis=1)
+    pointwise_p95_il = np.percentile(il_matrix, 95, axis=0)
+    worst_s11_db = float(np.max(s11_matrix))
     return {
         "freqs_hz": f,
         "n_trials": n_trials,
@@ -473,11 +476,13 @@ def run_bias_tee_monte_carlo(
         "il_trials_db": il_matrix,
         "p05_il_db": np.percentile(il_matrix, 5, axis=0),
         "p50_il_db": np.percentile(il_matrix, 50, axis=0),
-        "p95_il_db": np.percentile(il_matrix, 95, axis=0),
+        "p95_il_db": pointwise_p95_il,
         "worst_case_il_db": np.max(il_matrix, axis=0),
-        "global_worst_il_db": float(np.max(il_matrix)),
-        "global_p95_il_db": float(np.max(np.percentile(il_matrix, 95, axis=0))),
-        "worst_return_loss_db": float(np.max(s11_matrix)),
+        "global_worst_il_db": float(np.max(trial_max_il)),
+        "global_p95_il_db": float(np.percentile(trial_max_il, 95)),
+        "max_pointwise_p95_il_db": float(np.max(pointwise_p95_il)),
+        "worst_return_loss_db": -worst_s11_db,
+        "worst_reflection_s11_db": worst_s11_db,
         "max_passivity_sum": max_passivity,
         "max_singular_value": max_sv,
     }

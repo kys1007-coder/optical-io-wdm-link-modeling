@@ -41,22 +41,22 @@ An open-source, physics-first Python package and reproducible benchmark suite fo
 ![1550 nm Coherent Heterodyne SNR Linearity and PAM4 Equalization](docs/figures/coherent_snr_and_eq.png)
 
 - **(a) Coherent SNR Linearity (Illustrative Photocurrent Benchmark):** With $P_{\text{LO}} = 1.03\,\mu\text{W}$ per detector and $\eta = 0.85$ at $B = 100\text{ MHz}$ ($\mathrm{NEP}_{\text{elec}} = 10.51\text{ fW}/\sqrt{\text{Hz}}$), this illustrative current-mode coherent receiver reaches **34.49 dB** shot-noise clearance and approaches the expected **10.00 dB/decade** shot-noise-limited scaling asymptote across **5.0 decades** of signal power ($R^2 = 1.000000$, with $\eta = 0.85$ introducing a $0.71\text{ dB}$ offset relative to unity quantum efficiency). *(A separate `ElectrothermalBolometerParams` voltage-mode class models calibrated $1.01\times 10^4\text{ V/W}$ waveguide bolometer operating points with $\eta_{\text{het}} = 0.751$ and $34.50\text{ dB}$ clearance independently.)*
-- **(b) Bandwidth-Limited PAM4 Equalization:** On a severely band-limited 4th-order Bessel channel ($f_{3\text{dB}} = 0.22 R_s$, completely closed pre-EQ eye `0.00`), 9-tap MMSE-FFE suffers Nyquist noise enhancement (seeded empirical BER `5.17e-3` at 24 dB) while 9-tap FFE + 3-tap DFE recovers a **0.91** normalized vertical eye opening, yields an observed pre-FEC BER of `1.50e-4` (below the numerical `2.4e-4` KP4 reference threshold in a 40,000-bit seeded run), and captures decision-feedback error propagation at lower SNR.
+- **(b) Bandwidth-Limited PAM4 Equalization:** On a severely band-limited 4th-order Bessel channel ($f_{3\text{dB}} = 0.22 R_s$, completely closed pre-EQ eye `0.00`), 9-tap MMSE-FFE suffers Nyquist noise enhancement (seeded empirical BER `5.17e-3` at 24 dB) while 9-tap FFE + 3-tap DFE recovers a **0.91** normalized vertical eye opening, yields an observed pre-FEC BER of `1.50e-4` (6 errors in a 40,000-bit seeded point run; use `--eq-bits 2000000` on HPC for narrow binomial confidence bounds below the `2.4e-4` KP4 reference), and captures decision-feedback error propagation at lower SNR.
 
 ### 2. 8–16 Channel WDM Throughput Scaling & Modeled Zero-LO IM/DD 50 GBd PAM4 Energy Trade-Off
 
 ![WDM Throughput Scaling and 50 GBd PAM4 Optical Energy Efficiency](docs/figures/wdm_pam_scaling.png)
 
 - **(a) 1–5 GBd WDM Scaling:** 8- to 16-channel C-band architectures scale to **80–160 Gb/s** gross coding-rate capacity at 5 GBd PAM4 (**75.6–151.2 Gb/s** net after 5.84% KP4 RS(544,514) FEC) and **240 Gb/s** gross (**226.8 Gb/s** net) at 16-ch 5 GBd PAM8.
-- **(b) Modeled Zero-LO IM/DD 50 GBd PAM4 Trade-Off ($P_{\text{LO}} = 0\text{ W}$):** Strictly separating unipolar direct detection (`sweep_imdd_high_baud_equalization_energy`, $P_{\text{LO}} = 0\text{ W}$, $B_n = 25\text{ GHz}$, mean-shot-noise AWGN-equivalent model with $\eta = 0.85$ and $\mathrm{NEP}_{\text{elec}} = 11.2\text{ fW}/\sqrt{\text{Hz}}$) from LO-assisted coherent links shows 9-tap FFE + 3-tap DFE achieving the **<20 aJ/bit** average received optical energy target from $f_{3\text{dB}} = 14\text{ GHz}$ (**18.3 aJ/bit**, vs. **25.8 aJ/bit** DFE and **42.5 aJ/bit** pure FFE at $12\text{ GHz} = 0.24 R_s$), converging to **8.73 aJ/bit** at $25\text{ GHz} = 0.5 R_s$ (**0.43 dB** above the **7.91 aJ/bit** zero-ISI IM/DD baseline). *(When evaluating LO-assisted coherent high-baud benchmarks via `sweep_high_baud_equalization_energy`, unmodulated LO energy $P_{\text{LO}} / R_b$—e.g., $500\text{ aJ/bit}$ at $50\,\mu\text{W}$ LO—is always reported explicitly alongside received signal energy.)*
+- **(b) Modeled Zero-LO IM/DD 50 GBd PAM4 Trade-Off ($P_{\text{LO}} = 0\text{ W}$):** Strictly separating unipolar direct detection (`sweep_imdd_high_baud_equalization_energy`, $P_{\text{LO}} = 0\text{ W}$, $B_n = 25\text{ GHz}$, mean-shot-noise AWGN-equivalent model with $\eta = 0.85$ and $\mathrm{NEP}_{\text{elec}} = 11.2\text{ fW}/\sqrt{\text{Hz}}$) from LO-assisted coherent links shows the ideal-feedback 9-tap FFE + 3-tap MMSE-DFE SINR model reaching **18.29 aJ/bit** at $f_{3\text{dB}} = 14\text{ GHz}$ (vs. **25.81 aJ/bit** DFE and **42.47 aJ/bit** pure FFE at $12\text{ GHz} = 0.24 R_s$) and closing **<20 aJ/bit** even with hard-decision DFE error-propagation margin from $f_{3\text{dB}} \ge 15\text{ GHz}$, converging to **8.73 aJ/bit** at $25\text{ GHz} = 0.5 R_s$ (**0.43 dB** above the **7.91 aJ/bit** zero-ISI IM/DD baseline). *(When evaluating LO-assisted coherent high-baud benchmarks via `sweep_high_baud_equalization_energy`, unmodulated LO energy $P_{\text{LO}} / R_b$—e.g., $500\text{ aJ/bit}$ at $50\,\mu\text{W}$ LO—is always reported explicitly alongside received signal energy.)*
 
 ### 3. 50 Ω CPW Synthesis, 240-Trial Bias-Tee S21, and DC–40 GHz Crosstalk
 
 ![50 Ohm CPW Impedance, Bias-Tee Monte Carlo S21, and Coupled-Line Crosstalk](docs/figures/rf_cpw_biastee_si.png)
 
 - **(a) 50 Ω CPW Synthesis:** Complete-elliptic-integral conformal mapping synthesizes quasi-TEM 50 $\Omega$ slots on Rogers RT5880 CBCPW ($w = 500\,\mu\text{m}, h = 254\,\mu\text{m}, \varepsilon_r = 2.20 \Rightarrow s = 48.2\,\mu\text{m}$) and High-Resistivity Si CPW ($w = 60\,\mu\text{m}, h = 525\,\mu\text{m}, \varepsilon_r = 11.7 \Rightarrow s = 34.8\,\mu\text{m}$).
-- **(b) Bias-Tee Passband Robustness:** Across **5 MHz – 25 GHz** over **240 seeded Monte Carlo trials**, the analytical ABCD bias-tee model satisfies full 2-port SVD passivity ($\max \sigma_{\max}(\mathbf{S}_{2\times 2}) = 0.9990 \le 1$, port power sum $\le 0.9866$) with **0.193 dB** 95th-percentile and **0.209 dB** worst-case insertion loss (**<0.25 dB** target).
-- **(c) Multi-Lane Crosstalk:** Parametric 4-port even/odd-mode coupled-line superposition ($\sigma_{\max}(\mathbf{S}_{4\times 4}) \le 1.0000$ across DC–40 GHz) quantifies NEXT and FEXT, showing a **9.5 dB** worst-case DC–35 GHz NEXT reduction (**-34.98 dB** at $k = 0.018$ vs. **-44.53 dB** at $k = 0.006$) and an **8.5 dB** FEXT reduction at 35 GHz (**-24.30 dB** vs. **-32.81 dB**).
+- **(b) Bias-Tee Passband Robustness:** Across **5 MHz – 25 GHz** over **240 seeded Monte Carlo trials**, the analytical ABCD bias-tee model satisfies full 2-port SVD passivity ($\max \sigma_{\max}(\mathbf{S}_{2\times 2}) = 0.9990 \le 1$, port power sum $\le 0.9866$) with **0.193 dB** 95th-percentile trial-worst insertion loss, **0.209 dB** global worst-case insertion loss (**<0.25 dB** target), and **18.2 dB** minimum return loss.
+- **(c) Multi-Lane Crosstalk:** Parametric 4-port even/odd-mode coupled-line superposition ($\sigma_{\max}(\mathbf{S}_{4\times 4}) \le 1.0000$ across DC–40 GHz) quantifies NEXT and FEXT across two illustrative modal parameter sets—tight-pitch ($k = 0.018, \varepsilon_{\text{eff},e} = 2.02, \varepsilon_{\text{eff},o} = 1.94$) vs. guard-grounded ($k = 0.006, \varepsilon_{\text{eff},e} = 1.99, \varepsilon_{\text{eff},o} = 1.96$)—showing a **9.5 dB** worst-case DC–35 GHz NEXT reduction (**-34.98 dB** vs. **-44.53 dB**) and an **8.5 dB** FEXT reduction at 35 GHz (**-24.30 dB** vs. **-32.81 dB**).
 
 ---
 
@@ -68,10 +68,10 @@ All numbers below are reproducible from the default CLI commands (runtime ~3 sec
 | :--- | :--- | :--- |
 | **Coherent Rx (1550 nm)** | Illustrative PD ($P_{\text{LO}} = 1.03\,\mu\text{W}$, $\eta = 0.85$, $B = 100\text{ MHz}$) | **34.49 dB** clearance; **10.00 dB/dec** asymptote over 5.0 decades |
 | **PAM4 Equalization** | 4th-order Bessel ($f_{3\text{dB}} = 0.22 R_s$), SNR = 24 dB | Eye: **0.00** (pre-EQ) → **0.91** (9-FFE + 3-DFE); seeded BER: **1.50e-4** |
-| **WDM Link Budget** | 8–16 ch, 5 GBd PAM4 / PAM8, KP4 FEC (5.84%) | **80 / 160 Gb/s** PAM4 gross (**240 Gb/s** 16-ch PAM8); **10.3 aJ/bit** Rx signal |
-| **Zero-LO IM/DD 50 GBd PAM4** | Unipolar $P_{\text{LO}} = 0\text{ W}$, $f_{3\text{dB}} = 12$–$25\text{ GHz}$, KP4 $2.4\times 10^{-4}$ | **25.8 aJ/bit** @ 12 GHz; **18.3 aJ/bit** @ 14 GHz; **8.73 aJ/bit** @ 25 GHz |
+| **WDM Link Budget** | 8–16 ch, 5 GBd PAM4 / PAM8, sync-IQ heterodyne PD | **80 / 160 Gb/s** PAM4 gross (**240 Gb/s** 16-ch PAM8); **4.92 aJ/bit** PAM4 (**15.5 aJ/bit** PAM8) |
+| **Zero-LO IM/DD 50 GBd PAM4** | Unipolar $P_{\text{LO}} = 0\text{ W}$, $f_{3\text{dB}} = 12$–$25\text{ GHz}$, ideal-FB SINR | **25.8 aJ/bit** @ 12 GHz; **18.3 aJ/bit** @ 14 GHz (**<20 aJ/bit** hard-DFE $\ge 15$ GHz); **8.73 aJ/bit** @ 25 GHz |
 | **Closed-Loop CDR / BER** | 40,000 bits (default), Mueller–Müller, +0.10 UI step, 21 dB | **0 errors / 37,984 bits** (95% Clopper–Pearson CI: **[0, 9.7e-5]**) |
-| **RF Bias-Tee & CPW SI** | 5 MHz–25 GHz, 240 MC trials; DC–40 GHz 4-port SVD | **0.209 dB** max IL ($\sigma_{\max} \le 0.9990$); **-44.5 dB** NEXT / **-32.8 dB** FEXT |
+| **RF Bias-Tee & CPW SI** | 5 MHz–25 GHz, 240 MC trials; DC–40 GHz 4-port SVD | **0.209 dB** max IL (**18.2 dB** min RL, $\sigma_{\max} \le 0.9990$); **-44.5 dB** NEXT / **-32.8 dB** FEXT |
 
 ---
 
@@ -98,8 +98,8 @@ pytest -v
 python examples/run_wdm_pam_scaling_study.py
 python examples/run_rf_cpw_si_budget.py
 
-# High-sample Slurm / HPC Monte Carlo run (2,000,000 bits for low-BER confidence)
-python examples/run_wdm_pam_scaling_study.py --bits 2000000 --seed 2026
+# High-sample Slurm / HPC Monte Carlo run (2,000,000 bits for CDR & equalizer BER confidence)
+python examples/run_wdm_pam_scaling_study.py --bits 2000000 --eq-bits 2000000 --seed 2026
 ```
 
 ---

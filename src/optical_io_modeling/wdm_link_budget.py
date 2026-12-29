@@ -69,8 +69,11 @@ class WdmLinkBudgetParams:
     implementation_margin_db: float = 2.0
     tx_launch_power_dbm_per_ch: float = -10.0
     receiver: CoherentReceiverParams = CoherentReceiverParams()
+    heterodyne_demod: Literal["synchronous_iq", "passband_cnr"] = "synchronous_iq"
 
     def __post_init__(self) -> None:
+        if self.heterodyne_demod not in ("synchronous_iq", "passband_cnr"):
+            raise ValueError("heterodyne_demod must be 'synchronous_iq' or 'passband_cnr'.")
         if self.num_channels < 1:
             raise ValueError("num_channels must be >= 1.")
         if self.baud_rate_gbd <= 0.0:
@@ -151,13 +154,19 @@ def compute_wdm_link_budget(params: WdmLinkBudgetParams) -> WdmLinkBudgetResult:
     aggregate_gross_gbps = params.num_channels * per_lane_gross_gbps
     aggregate_net_gbps = params.num_channels * per_lane_net_gbps
 
-    # Matched receiver detection bandwidth: B = R_s (heterodyne) or R_s / 2 (homodyne)
+    # Baseband real-PAM decision noise-equivalent bandwidth:
+    # - Homodyne: baseband Nyquist bandwidth B_eq = R_s / 2.
+    # - Synchronous heterodyne ("synchronous_iq"): IF passband occupies B_IF = R_s,
+    #   and synchronous in-phase carrier projection onto cos(omega_IF * t + phi) rejects
+    #   the orthogonal sin(omega_IF * t + phi) noise quadrature (halving passband noise
+    #   while retaining all in-phase beat energy), yielding B_eq = R_s / 2 and the exact
+    #   3.01 dB (2x) image-band quantum-limit penalty relative to homodyne.
+    # - Unprojected passband CNR ("passband_cnr"): evaluates total IF passband SNR over B_IF = R_s.
     symbol_rate_hz = params.baud_rate_gbd * 1e9
-    rx_bw_hz = (
-        symbol_rate_hz
-        if params.receiver.detection_mode == "heterodyne"
-        else 0.5 * symbol_rate_hz
-    )
+    if params.receiver.detection_mode == "homodyne" or params.heterodyne_demod == "synchronous_iq":
+        rx_bw_hz = 0.5 * symbol_rate_hz
+    else:
+        rx_bw_hz = symbol_rate_hz
 
     ideal_snr_lin = required_pam_snr_linear(params.target_pre_fec_ber, params.pam_order)
     ideal_snr_db = 10.0 * math.log10(ideal_snr_lin)
@@ -374,6 +383,7 @@ def sweep_high_baud_equalization_energy(
     target_ber: float = 2.4e-4,
     receiver: CoherentReceiverParams | None = None,
     filter_type: Literal["rc", "bessel4"] = "bessel4",
+    heterodyne_demod: Literal["synchronous_iq", "passband_cnr"] = "synchronous_iq",
 ) -> list[dict[str, float | str]]:
     """Sweep normalized receiver bandwidth f_3dB / R_s under an LO-assisted coherent reference.
 
@@ -381,6 +391,8 @@ def sweep_high_baud_equalization_energy(
     LO optical energy per bit (P_LO / R_b) so finite-LO overhead is never hidden. For
     zero-LO unipolar direct-detection PAM4 links, use ``sweep_imdd_high_baud_equalization_energy``.
     """
+    if heterodyne_demod not in ("synchronous_iq", "passband_cnr"):
+        raise ValueError("heterodyne_demod must be 'synchronous_iq' or 'passband_cnr'.")
     rx = (
         receiver
         if receiver is not None
@@ -394,7 +406,11 @@ def sweep_high_baud_equalization_energy(
     )
     bits_per_sym = int(round(math.log2(pam_order)))
     bit_rate_bps = baud_rate_gbd * 1e9 * bits_per_sym
-    bw_hz = baud_rate_gbd * 1e9 if rx.detection_mode == "heterodyne" else 0.5 * baud_rate_gbd * 1e9
+    bw_hz = (
+        0.5 * baud_rate_gbd * 1e9
+        if (rx.detection_mode == "homodyne" or heterodyne_demod == "synchronous_iq")
+        else baud_rate_gbd * 1e9
+    )
     lo_eb = optical_energy_per_bit(rx.lo_power_w, bit_rate_bps, wavelength_nm=rx.wavelength_nm)
 
     rows: list[dict[str, float | str]] = []

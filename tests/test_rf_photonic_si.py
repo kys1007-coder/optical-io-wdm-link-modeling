@@ -102,6 +102,13 @@ def test_bias_tee_strict_passivity_and_240_trial_mc_passband() -> None:
     assert mc["max_singular_value"] <= 1.0 + 1e-12
     assert mc["global_p95_il_db"] < 0.25
     assert mc["global_worst_il_db"] < 0.25
+    # Order-statistic invariant: 95th percentile of trial maxima >= max of pointwise 95th percentiles
+    assert mc["global_p95_il_db"] >= mc["max_pointwise_p95_il_db"] - 1e-12
+    # Return loss is positive (-20*log10|S11| > 0 dB) and exact negative of reflection S11_dB
+    assert mc["worst_return_loss_db"] > 15.0
+    assert math.isclose(
+        mc["worst_return_loss_db"], -mc["worst_reflection_s11_db"], rel_tol=1e-12
+    )
 
 
 def test_coupled_line_passivity_homogeneous_fext_and_hf_scaling() -> None:

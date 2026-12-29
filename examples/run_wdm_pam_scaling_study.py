@@ -78,7 +78,13 @@ def main() -> None:
         "--bits",
         type=int,
         default=40_000,
-        help="Bits per Monte Carlo CDR/BER run (default: 40000; use 2000000 on HPC).",
+        help="Bits for closed-loop CDR Monte Carlo run (default: 40000; use 2000000 on HPC).",
+    )
+    parser.add_argument(
+        "--eq-bits",
+        type=int,
+        default=40_000,
+        help="Bits per SNR point in the 7-point PAM4 FFE/DFE sweep (default: 40000).",
     )
     parser.add_argument("--seed", type=int, default=2026, help="Random seed.")
     parser.add_argument(
@@ -122,7 +128,7 @@ def main() -> None:
     # 2. PAM4 ISI channel equalization study (4th-order Bessel, f_3dB = 0.22 * R_s)
     h_isi, _, _ = rectangular_pulse_response(bw_ratio=0.22, filter_type="bessel4")
     snr_grid_db = np.array([16.0, 18.0, 20.0, 22.0, 23.0, 24.0, 25.5])
-    eq_n_bits = min(args.bits, 40_000)
+    eq_n_bits = args.eq_bits
     eq_rows = [
         evaluate_equalized_link(
             h_isi,
