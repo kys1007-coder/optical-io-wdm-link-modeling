@@ -41,7 +41,7 @@ An open-source, physics-first Python package and reproducible benchmark suite fo
 ![1550 nm Coherent Heterodyne SNR Linearity and PAM4 Equalization](docs/figures/coherent_snr_and_eq.png)
 
 - **(a) Coherent SNR Linearity (Illustrative Photocurrent Benchmark):** With $P_{\text{LO}} = 1.03\,\mu\text{W}$ per detector and $\eta = 0.85$ at $B = 100\text{ MHz}$ ($\mathrm{NEP}_{\text{elec}} = 10.51\text{ fW}/\sqrt{\text{Hz}}$), this illustrative current-mode coherent receiver reaches **34.49 dB** shot-noise clearance and approaches the expected **10.00 dB/decade** shot-noise-limited scaling asymptote across **5.0 decades** of signal power ($R^2 = 1.000000$, with $\eta = 0.85$ introducing a $0.71\text{ dB}$ offset relative to unity quantum efficiency). *(A separate `ElectrothermalBolometerParams` voltage-mode class models calibrated $1.01\times 10^4\text{ V/W}$ waveguide bolometer operating points with $\eta_{\text{het}} = 0.751$ and $34.50\text{ dB}$ clearance independently.)*
-- **(b) Bandwidth-Limited PAM4 Equalization:** On a severely band-limited 4th-order Bessel channel ($f_{3\text{dB}} = 0.22 R_s$, completely closed pre-EQ eye `0.00`), 9-tap MMSE-FFE suffers Nyquist noise enhancement (seeded empirical BER `5.17e-3` at 24 dB) while 9-tap FFE + 3-tap DFE recovers a **0.91** normalized vertical eye opening, yields an observed pre-FEC BER of `1.50e-4` (6 errors in a 40,000-bit seeded point run; use `--eq-bits 2000000` on HPC for narrow binomial confidence bounds below the `2.4e-4` KP4 reference), and captures decision-feedback error propagation at lower SNR.
+- **(b) Bandwidth-Limited PAM4 Equalization:** On a severely band-limited 4th-order Bessel channel ($f_{3\text{dB}} = 0.22 R_s$, completely closed pre-EQ eye `0.00`), 9-tap MMSE-FFE suffers Nyquist noise enhancement (seeded empirical BER `5.17e-3` at 24 dB; `5.19e-3` over 2M bits) while 9-tap FFE + 3-tap hard-decision DFE recovers a **0.91** normalized vertical eye opening, reduces simulated 24 dB BER by **~7.8×** (`1.50e-4` / 6 errors in the default 40,000-bit seeded run; `6.64e-4` over `--eq-bits 2000000` due to multi-symbol DFE error-propagation bursts, clearing the `2.4e-4` KP4-FEC reference above ~25 dB SNR), and captures decision-feedback error propagation across the SNR sweep.
 
 ### 2. 8–16 Channel WDM Throughput Scaling & Modeled Zero-LO IM/DD 50 GBd PAM4 Energy Trade-Off
 
@@ -67,7 +67,7 @@ All numbers below are reproducible from the default CLI commands (runtime ~3 sec
 | Domain | Benchmark Configuration | Key Modeled Metric |
 | :--- | :--- | :--- |
 | **Coherent Rx (1550 nm)** | Illustrative PD ($P_{\text{LO}} = 1.03\,\mu\text{W}$, $\eta = 0.85$, $B = 100\text{ MHz}$) | **34.49 dB** clearance; **10.00 dB/dec** asymptote over 5.0 decades |
-| **PAM4 Equalization** | 4th-order Bessel ($f_{3\text{dB}} = 0.22 R_s$), SNR = 24 dB | Eye: **0.00** (pre-EQ) → **0.91** (9-FFE + 3-DFE); seeded BER: **1.50e-4** |
+| **PAM4 Equalization** | 4th-order Bessel ($f_{3\text{dB}} = 0.22 R_s$), SNR = 24 dB | Eye: **0.00** (pre-EQ) → **0.91** (9-FFE + 3-DFE); **~7.8×** BER reduction (`6.64e-4` @ 2M bits; `1.50e-4` @ 40k seed) |
 | **WDM Link Budget** | 8–16 ch, 5 GBd PAM4 / PAM8, sync-IQ heterodyne PD | **80 / 160 Gb/s** PAM4 gross (**240 Gb/s** 16-ch PAM8); **4.92 aJ/bit** PAM4 (**15.5 aJ/bit** PAM8) |
 | **Zero-LO IM/DD 50 GBd PAM4** | Unipolar $P_{\text{LO}} = 0\text{ W}$, $f_{3\text{dB}} = 12$–$25\text{ GHz}$, ideal-FB SINR | **25.8 aJ/bit** @ 12 GHz; **18.3 aJ/bit** @ 14 GHz (**<20 aJ/bit** hard-DFE $\ge 15$ GHz); **8.73 aJ/bit** @ 25 GHz |
 | **Closed-Loop CDR / BER** | 40,000 bits (default), Mueller–Müller, +0.10 UI step, 21 dB | **0 errors / 37,984 bits** (95% Clopper–Pearson CI: **[0, 9.7e-5]**) |
@@ -148,3 +148,4 @@ Released under the [MIT License](LICENSE).
 
 **Youngseo Koh** — Ph.D. Candidate in Electrical Engineering, Yale University  
 [Portfolio](https://kys1007-coder.github.io/) · [CV (PDF)](https://kys1007-coder.github.io/Youngseo_Koh_CV.pdf) · [ORCID](https://orcid.org/0000-0002-5673-421X) · [LinkedIn](https://www.linkedin.com/in/youngseo-koh) · `kys100705@gmail.com`
+
