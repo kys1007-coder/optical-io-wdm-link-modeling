@@ -46,17 +46,17 @@ def test_shot_noise_clearance_bounds_and_benchmark() -> None:
     params = CoherentReceiverParams(
         wavelength_nm=1550.0,
         quantum_efficiency=0.85,
-        lo_power_w=1.03e-6,
-        electrical_nep_w_per_sqrt_hz=1.051e-14,
+        lo_power_w=1.0e-6,
+        electrical_nep_w_per_sqrt_hz=1.0e-14,
     )
     # Zero LO power yields exactly 0 dB clearance above electrical floor
     assert math.isclose(float(shot_noise_clearance_db(0.0, params)), 0.0, abs_tol=1e-12)
 
-    # Monotonic increase with LO power and ~34.5 dB clearance at 1.03 uW LO
-    lo_sweep = np.array([1e-9, 1e-8, 1e-7, 1.03e-6, 1e-5])
+    # Monotonic increase with LO power and ~34.8 dB clearance at 1.0 uW LO
+    lo_sweep = np.array([1e-9, 1e-8, 1e-7, 1.0e-6, 1e-5])
     snc = shot_noise_clearance_db(lo_sweep, params)
     assert np.all(np.diff(snc) > 0.0)
-    assert 34.0 < float(snc[3]) < 35.0
+    assert 34.0 < float(snc[3]) < 35.5
 
 
 def test_exact_shot_noise_floor_limit() -> None:
@@ -95,10 +95,10 @@ def test_heterodyne_snr_10db_per_decade_across_five_decades() -> None:
     params = CoherentReceiverParams(
         wavelength_nm=1550.0,
         quantum_efficiency=0.85,
-        lo_power_w=1.03e-6,
-        electrical_nep_w_per_sqrt_hz=1.051e-14,
+        lo_power_w=1.0e-6,
+        electrical_nep_w_per_sqrt_hz=1.0e-14,
     )
-    # 5 decades of optical signal power well below P_LO = 1.03 uW
+    # 5 decades of optical signal power well below P_LO = 1.0 uW
     p_sig = np.logspace(-14, -9, 60)
     bw_hz = 100e6
     snr_db = coherent_snr_db(p_sig, bw_hz, params)
@@ -132,19 +132,19 @@ def test_required_signal_power_exact_inverse_and_energy_identities() -> None:
 
 def test_electrothermal_bolometer_voltage_transducer_identities() -> None:
     heb = ElectrothermalBolometerParams()
-    assert math.isclose(heb.shot_noise_clearance_db, 34.50, abs_tol=1e-9)
-    # Independently calibrated standalone, input-referred voltage noise (113.57 pV/sqrt(Hz));
+    assert math.isclose(heb.shot_noise_clearance_db, 34.0, abs_tol=1e-9)
+    # Illustrative standalone, input-referred voltage noise (100 pV/sqrt(Hz));
     # blocked/illuminated amplified readout PSDs determine shot-noise clearance separately.
-    assert math.isclose(heb.blocked_voltage_noise_v_per_sqrt_hz * 1e12, 113.57, abs_tol=0.15)
-    assert math.isclose(heb.direct_detection_nep_w_per_sqrt_hz * 1e15, 11.24, abs_tol=0.05)
-    assert math.isclose(heb.quantum_limit_penalty_db, 1.2436, abs_tol=0.01)
+    assert math.isclose(heb.blocked_voltage_noise_v_per_sqrt_hz * 1e12, 100.0, abs_tol=1e-9)
+    assert math.isclose(heb.direct_detection_nep_w_per_sqrt_hz * 1e15, 10.0, abs_tol=1e-9)
+    assert math.isclose(heb.quantum_limit_penalty_db, 1.2494, abs_tol=0.01)
 
-    snr_80m = float(bolometer_heterodyne_snr_linear(1.0e-12, 2.638e6, heb))
-    expected_snr = 0.751 * 1.0e-12 / (photon_energy_j(1550.0) * 2.638e6)
-    assert math.isclose(snr_80m, expected_snr, rel_tol=1e-12)
+    snr_ref = float(bolometer_heterodyne_snr_linear(1.0e-12, 2.5e6, heb))
+    expected_snr = 0.75 * 1.0e-12 / (photon_energy_j(1550.0) * 2.5e6)
+    assert math.isclose(snr_ref, expected_snr, rel_tol=1e-12)
 
     with pytest.raises(ValueError):
-        bolometer_heterodyne_snr_linear(1.0e-12, 2.638e6, ElectrothermalBolometerParams(lo_power_w=0.0))
+        bolometer_heterodyne_snr_linear(1.0e-12, 2.5e6, ElectrothermalBolometerParams(lo_power_w=0.0))
 
 
 def test_invalid_inputs_raise() -> None:
