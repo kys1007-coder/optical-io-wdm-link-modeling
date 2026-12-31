@@ -62,7 +62,9 @@ An open-source, physics-first Python package and reproducible benchmark suite fo
 
 ## Verified Benchmark Summary
 
-All numbers below are reproducible from the default CLI commands (runtime ~3 seconds locally on a standard laptop CPU):
+The default benchmark uses `40,000` generated bits per equalization SNR point. Reproduce the reported `7.8x` PAM4 BER improvement (`5.19e-3 -> 6.64e-4` at `24 dB` SNR) with `python examples/run_wdm_pam_scaling_study.py --eq-bits 2000000 --seed 2026`. The closed-loop Mueller–Müller CDR experiment uses an independent bit-count setting.
+
+All baseline tables below are reproducible from the CLI commands (runtime ~3 seconds locally on a standard laptop CPU):
 
 | Domain | Benchmark Configuration | Key Modeled Metric |
 | :--- | :--- | :--- |
