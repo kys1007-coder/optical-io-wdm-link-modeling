@@ -48,7 +48,7 @@ For a coherent receiver with effective quantum efficiency $\eta$, responsivity $
 
 5. **Optical energy per bit and voltage-mode bolometer distinction:**
    $$E_b = \frac{P_S}{R_b} \quad [\text{J/bit}], \qquad N_{\text{ph/bit}} = \frac{E_b}{h\nu}$$
-   `CoherentReceiverParams` models an illustrative current-mode photodiode ($\mathcal{R} = \eta q / h\nu$ $[\text{A/W}]$), whereas `ElectrothermalBolometerParams` separately represents a calibrated voltage-mode electrothermal bolometer ($\mathcal{R}_V$ $[\text{V/W}]$ into $R_L = 50\,\Omega$, standalone input-referred voltage noise $v_{n,\text{elec}} \implies \mathrm{NEP}_{\text{DD}} = v_{n,\text{elec}} / \mathcal{R}_V$, and LO-on heterodyne efficiency $\eta_{\text{het}}$).
+   `CoherentReceiverParams` models an illustrative current-mode photodiode ($\mathcal{R} = \eta q / h\nu$ $[\text{A/W}]$), whereas `ElectrothermalBolometerParams` separately represents an illustrative voltage-mode electrothermal bolometer ($\mathcal{R}_V$ $[\text{V/W}]$ into $R_L = 50\,\Omega$, standalone input-referred voltage noise $v_{n,\text{elec}} \implies \mathrm{NEP}_{\text{DD}} = v_{n,\text{elec}} / \mathcal{R}_V$, and LO-on heterodyne efficiency $\eta_{\text{het}}$).
 
 ---
 
