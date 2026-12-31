@@ -71,8 +71,8 @@ class CoherentReceiverParams:
 
     wavelength_nm: float = 1550.0
     quantum_efficiency: float = 0.85
-    lo_power_w: float = 1.03e-6
-    electrical_nep_w_per_sqrt_hz: float = 1.051e-14
+    lo_power_w: float = 1.0e-6
+    electrical_nep_w_per_sqrt_hz: float = 1.0e-14
     excess_noise_factor: float = 1.0
     detection_mode: Literal["heterodyne", "homodyne"] = "heterodyne"
 
@@ -295,19 +295,19 @@ class ElectrothermalBolometerParams:
 
     Separates electrothermal voltage transduction (Phi_photon -> dT_e -> dR -> dV_RF)
     from the effective photocurrent photodiode model ``CoherentReceiverParams``.
-    Default values correspond to a calibrated 1550 nm balanced waveguide bolometer
-    operating point (1.031 uW guided LO/detector, 34.50 dB clearance at 100 MHz,
-    eta_het = 0.751 at 80 MHz, 1.01e4 V/W stand-alone loaded responsivity into 50 Ohm).
+    Default values represent an illustrative order-of-magnitude 1550 nm
+    waveguide-integrated cryogenic bolometer benchmark (1.0 uW guided LO/detector,
+    34.0 dB clearance, eta_het = 0.75, 1.0e4 V/W loaded responsivity into 50 Ohm).
     """
 
     wavelength_nm: float = 1550.0
-    loaded_responsivity_v_per_w: float = 1.01e4
-    heterodyne_quantum_efficiency: float = 0.751
-    lo_power_w: float = 1.031e-6
+    loaded_responsivity_v_per_w: float = 1.0e4
+    heterodyne_quantum_efficiency: float = 0.75
+    lo_power_w: float = 1.0e-6
     load_impedance_ohm: float = 50.0
-    standalone_voltage_noise_v_per_sqrt_hz: float = 113.57e-12
-    blocked_elec_psd_dbm_per_hz: float = -162.28
-    illuminated_psd_dbm_per_hz: float = -127.78
+    standalone_voltage_noise_v_per_sqrt_hz: float = 100.0e-12
+    blocked_elec_psd_dbm_per_hz: float = -162.0
+    illuminated_psd_dbm_per_hz: float = -128.0
 
     def __post_init__(self) -> None:
         if self.wavelength_nm <= 0.0:
@@ -352,9 +352,9 @@ def bolometer_heterodyne_snr_linear(
     enbw_hz: float,
     params: ElectrothermalBolometerParams = ElectrothermalBolometerParams(),
 ) -> NDArray[np.float64]:
-    """Return calibrated LO-on heterodyne SNR = eta_het * P_sig / (h * nu * B_ENBW)."""
+    """Return illustrative LO-on heterodyne SNR = eta_het * P_sig / (h * nu * B_ENBW)."""
     if params.lo_power_w <= 0.0:
-        raise ValueError("Calibrated heterodyne SNR requires a positive lo_power_w.")
+        raise ValueError("Illustrative heterodyne SNR requires a positive lo_power_w.")
     if enbw_hz <= 0.0:
         raise ValueError("enbw_hz must be strictly positive.")
     p_sig = np.asarray(signal_power_w, dtype=np.float64)
