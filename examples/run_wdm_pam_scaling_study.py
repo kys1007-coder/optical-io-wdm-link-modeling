@@ -102,14 +102,14 @@ def main() -> None:
     rx_low_noise = CoherentReceiverParams(
         wavelength_nm=1550.0,
         quantum_efficiency=0.85,
-        lo_power_w=1.03e-6,
-        electrical_nep_w_per_sqrt_hz=1.051e-14,
+        lo_power_w=1.0e-6,
+        electrical_nep_w_per_sqrt_hz=1.0e-14,
         detection_mode="heterodyne",
     )
     rx_room_tia = CoherentReceiverParams(
         wavelength_nm=1550.0,
         quantum_efficiency=0.85,
-        lo_power_w=1.03e-6,
+        lo_power_w=1.0e-6,
         electrical_nep_w_per_sqrt_hz=1.0e-11,  # ~10 pW/sqrt(Hz) reference electrical floor
         detection_mode="heterodyne",
     )
@@ -147,7 +147,7 @@ def main() -> None:
     # Figure 1: Coherent SNR linearity + PAM4 equalization BER
     fig1, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.4, 4.8), constrained_layout=True)
 
-    ax1.plot(p_sig_dbm, snr_modeled_db, color="#14b8a6", lw=3.2, label="Modeled Coherent Rx ($P_{\\mathrm{LO}}=1.03\\,\\mu\\mathrm{W}$)", zorder=3)
+    ax1.plot(p_sig_dbm, snr_modeled_db, color="#14b8a6", lw=3.2, label="Modeled Coherent Rx ($P_{\\mathrm{LO}}=1.0\\,\\mu\\mathrm{W}$)", zorder=3)
     ax1.plot(p_sig_dbm, snr_qlim_db, linestyle=(0, (4, 3)), color="#0f172a", lw=1.4, label="Quantum Shot-Noise Limit ($\\eta=0.85$)", zorder=4)
     ax1.plot(p_sig_dbm, snr_tia_db, color="#b45309", lw=2.0, linestyle="-.", label="Thermal-Limited Ref. (10 pW/$\\sqrt{\\mathrm{Hz}}$)", zorder=3)
     ax1.set_title("(a) 1550 nm Heterodyne SNR Linearity (B = 100 MHz)")
@@ -368,7 +368,7 @@ def main() -> None:
         "model_scope": "Analytical and numerical link-level models (not chip measurements)",
         "elapsed_seconds": round(elapsed_s, 3),
         "coherent_receiver_1550nm": {
-            "lo_power_uw": 1.03,
+            "lo_power_uw": 1.0,
             "shot_noise_clearance_db": round(snc_db, 2),
             "linearity_slope_db_per_decade": round(lin_fit["slope_db_per_decade"], 4),
             "linearity_decades": round(lin_fit["decades_spanned"], 2),
