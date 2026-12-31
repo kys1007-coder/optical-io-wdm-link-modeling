@@ -400,7 +400,7 @@ def sweep_high_baud_equalization_energy(
             wavelength_nm=1550.0,
             quantum_efficiency=0.85,
             lo_power_w=50e-6,  # Explicit strong-LO coherent reference (500 aJ/bit LO @ 100 Gb/s)
-            electrical_nep_w_per_sqrt_hz=1.051e-14,
+            electrical_nep_w_per_sqrt_hz=1.0e-14,
             detection_mode="homodyne",
         )
     )
