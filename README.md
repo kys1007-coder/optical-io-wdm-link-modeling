@@ -67,8 +67,8 @@ An open-source, physics-first Python package and reproducible benchmark suite fo
 
 ![106.25 GBd PD-to-TIA RF Packaging Penalty and FAU/OCS Link Margin](docs/figures/pd_tia_200g_packaging_tdecq.png)
 
-- **(a) PD-to-TIA Frequency Response & Group Delay:** Exact small-signal transfer of a 300 K Ge-Si PD ($C_{pd}=25\text{ fF}, R_s=15\,\Omega$) coupled to a $50\,\Omega$ TIA ($C_{in}=35\text{ fF}$, RC limit $f_{RC}=53.1\text{ GHz}$) shows controlled bandwidth extension and sub-1.4 ps group-delay ripple for flip-chip ($L_w=0.05\text{ nH}$) and $L_w \le 0.10\text{ nH}$ target bounds, versus **4.71 ps** group-delay ripple (~50% of a 9.41 ps UI) for a single $0.30\text{ nH}$ wirebond.
-- **(b) 2D $(L_w, C_{pd})$ Packaging Penalty Contour (KP4 FEC, $\text{SER}=4.8\times 10^{-4}$):** Maps 106.25 GBd PAM4 packaging OMA penalty across $L_w \in [0.03, 0.38]\text{ nH}$ and $C_{pd} \in [15, 45]\text{ fF}$, isolating the physical transition where $L_w \le 0.10\text{ nH}$ preserves **<0.4 dB** packaging penalty (Retimed DSP: **0.23 dB** vs. LRO: **0.39 dB** at $0.10\text{ nH}$; **1.03 / 1.25 dB** at $0.30\text{ nH}$).
+- **(a) PD-to-TIA Frequency Response & Group Delay:** Exact small-signal $\pi$-network transfer of a 300 K Ge-Si PD ($C_{pd}=25\text{ fF}, R_s=15\,\Omega$) coupled to a $50\,\Omega$ TIA ($C_{in}=35\text{ fF}$, $f_{RC}=53.1\text{ GHz}$, $f_{3\text{dB}}(0\text{ nH})=49.8\text{ GHz}$) shows controlled series inductive peaking and `0.41–0.95 ps` group-delay ripple across the bounded optimal window $L_w = 0.10\text{–}0.15\text{ nH}$ (vs. under-peaked $0.05\text{ nH}$ at `1.39 ps`), compared to **4.71 ps** group-delay ripple (~50% of a 9.41 ps UI) for a single $0.30\text{ nH}$ wirebond.
+- **(b) 2D $(L_w, C_{pd})$ Packaging Penalty Contour (KP4 FEC, $\text{SER}=4.8\times 10^{-4}, Q_t = 3.414$):** Maps 106.25 GBd PAM4 packaging OMA penalty across $L_w \in [0.03, 0.38]\text{ nH}$ and $C_{pd} \in [15, 45]\text{ fF}$, isolating the bounded optimal window **$L_w = 0.10\text{–}0.15\text{ nH}$** that preserves **<0.4 dB** packaging penalty for both architectures (Retimed DSP: **0.17–0.23 dB** vs. LRO: **0.23–0.39 dB**; under-peaked $0.05\text{ nH}$ LRO rises to **0.64 dB**; over-peaked $0.30\text{ nH}$ wirebond hits **1.03 / 1.25 dB**).
 - **(c) FAU Alignment + PDL + BiDi/OCS In-Band Reflection (OI):** Combines Gaussian FAU lateral misalignment ($\Delta x$) and $0.45\text{ dB}$ PDL with polarization-averaged in-band optical interference (**+1.01 dB** OMA penalty at $-32\text{ dB}$ OI, escalating sharply to **+6.08 dB** at $-28\text{ dB}$ OI).
 
 ---
@@ -87,6 +87,7 @@ All baseline tables below are reproducible from the CLI commands (runtime ~3 sec
 | **Zero-LO IM/DD 50 GBd PAM4** | Unipolar $P_{\text{LO}} = 0\text{ W}$, $f_{3\text{dB}} = 12$–$25\text{ GHz}$, ideal-FB SINR | **25.8 aJ/bit** @ 12 GHz; **18.3 aJ/bit** @ 14 GHz (**<20 aJ/bit** hard-DFE $\ge 15$ GHz); **8.73 aJ/bit** @ 25 GHz |
 | **Closed-Loop CDR / BER** | 40,000 bits (default), Mueller–Müller, +0.10 UI step, 21 dB | **0 errors / 37,984 bits** (95% Clopper–Pearson CI: **[0, 9.7e-5]**) |
 | **RF Bias-Tee & CPW SI** | 5 MHz–25 GHz, 240 MC trials; DC–40 GHz 4-port SVD | **0.209 dB** max IL (**18.2 dB** min RL, $\sigma_{\max} \le 0.9990$); **-44.5 dB** NEXT / **-32.8 dB** FEXT |
+| **200G/lane PD-TIA & FAU/OCS** | 106.25 GBd PAM4, KP4-FEC ($Q_t=3.414$), 300 K Ge-Si PD | **$L_w = 0.10\text{–}0.15\text{ nH}$**: **0.17–0.23 dB** DSP / **0.23–0.39 dB** LRO (**0.41–0.95 ps** GD); $0.30\text{ nH}$: **4.71 ps** GD, **1.03/1.25 dB**; OI **-32 → -28 dB**: **+1.01 → +6.08 dB** |
 
 ---
 
@@ -112,6 +113,7 @@ pytest -v
 # Fast local verification (default n_bits=40000, completes in ~1.5 s)
 python examples/run_wdm_pam_scaling_study.py
 python examples/run_rf_cpw_si_budget.py
+python examples/run_200g_packaging_tdecq_study.py
 
 # High-sample Slurm / HPC Monte Carlo run (2,000,000 bits for CDR & equalizer BER confidence)
 python examples/run_wdm_pam_scaling_study.py --bits 2000000 --eq-bits 2000000 --seed 2026
@@ -132,17 +134,20 @@ optical-io-wdm-link-modeling/
 │   ├── pam_equalization.py       # Gray PAM4/PAM8, RC/Bessel ISI channels, MMSE FFE/DFE
 │   ├── wdm_link_budget.py        # 8-16 ch C-band WDM budgets & 50 GBd energy trade-offs
 │   ├── cdr_monte_carlo.py        # Mueller-Muller / Early-Late CDR & BER confidence bounds
-│   └── rf_photonic_si.py         # Conformal-mapping CPW, bias-tee MC S21, DC-40 GHz crosstalk
+│   ├── rf_photonic_si.py         # Conformal-mapping CPW, bias-tee MC S21, DC-40 GHz crosstalk
+│   └── pd_tia_200g_packaging.py  # 106.25 GBd 300 K Ge-Si PD-TIA pi-peaking & FAU/OCS OI margin
 ├── examples/
 │   ├── run_wdm_pam_scaling_study.py
-│   └── run_rf_cpw_si_budget.py
+│   ├── run_rf_cpw_si_budget.py
+│   └── run_200g_packaging_tdecq_study.py
 ├── docs/
 │   ├── physics_and_equations.md  # Derivations, SI units, passivity invariants, scope limits
 │   └── figures/                  # Deterministic benchmark PNG plots
 └── tests/
     ├── test_coherent_receiver.py
     ├── test_pam_wdm_cdr.py
-    └── test_rf_photonic_si.py
+    ├── test_rf_photonic_si.py
+    └── test_pd_tia_200g_packaging.py
 ```
 
 ---
