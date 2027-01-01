@@ -29,6 +29,11 @@ An open-source, physics-first Python package and reproducible benchmark suite fo
 |      50 Ohm CPW/CBCPW conformal mapping (RT5880 & HR-Si)                        |
 |      5 MHz-25 GHz bias-tee ABCD S21 + 240-trial Monte Carlo                     |
 |      DC-40 GHz exact even/odd-mode coupled-line NEXT & FEXT                     |
+|                                                                                 |
+|  [6] pd_tia_200g_packaging.py (106.25 GBd / 200G-per-Lane Room-Temp Packaging)  |
+|      300 K Ge-Si PD + wirebond/flip-chip L_w + TIA transfer & group delay       |
+|      IEEE P802.3dj KP4-FEC OMA sensitivity (LRO vs Retimed DSP, RIN + OI)       |
+|      2D (L_w, C_pd) packaging contour + FAU Gaussian coupling & OCS margin      |
 +---------------------------------------------------------------------------------+
 ```
 
@@ -57,6 +62,14 @@ An open-source, physics-first Python package and reproducible benchmark suite fo
 - **(a) 50 Ω CPW Synthesis:** Complete-elliptic-integral conformal mapping synthesizes quasi-TEM 50 $\Omega$ slots on Rogers RT5880 CBCPW ($w = 500\,\mu\text{m}, h = 254\,\mu\text{m}, \varepsilon_r = 2.20 \Rightarrow s = 48.2\,\mu\text{m}$) and High-Resistivity Si CPW ($w = 60\,\mu\text{m}, h = 525\,\mu\text{m}, \varepsilon_r = 11.7 \Rightarrow s = 34.8\,\mu\text{m}$).
 - **(b) Bias-Tee Passband Robustness:** Across **5 MHz – 25 GHz** over **240 seeded Monte Carlo trials**, the analytical ABCD bias-tee model satisfies full 2-port SVD passivity ($\max \sigma_{\max}(\mathbf{S}_{2\times 2}) = 0.9990 \le 1$, port power sum $\le 0.9866$) with **0.193 dB** 95th-percentile trial-worst insertion loss, **0.209 dB** global worst-case insertion loss (**<0.25 dB** target), and **18.2 dB** minimum return loss.
 - **(c) Multi-Lane Crosstalk:** Parametric 4-port even/odd-mode coupled-line superposition ($\sigma_{\max}(\mathbf{S}_{4\times 4}) \le 1.0000$ across DC–40 GHz) quantifies NEXT and FEXT across two illustrative modal parameter sets—tight-pitch ($k = 0.018, \varepsilon_{\text{eff},e} = 2.02, \varepsilon_{\text{eff},o} = 1.94$) vs. guard-grounded ($k = 0.006, \varepsilon_{\text{eff},e} = 1.99, \varepsilon_{\text{eff},o} = 1.96$)—showing a **9.5 dB** worst-case DC–35 GHz NEXT reduction (**-34.98 dB** vs. **-44.53 dB**) and an **8.5 dB** FEXT reduction at 35 GHz (**-24.30 dB** vs. **-32.81 dB**).
+
+### 4. 106.25 GBd (200G/lane) Room-Temperature Ge-Si PD-to-TIA RF Packaging & FAU/OCS Margin
+
+![106.25 GBd PD-to-TIA RF Packaging Penalty and FAU/OCS Link Margin](docs/figures/pd_tia_200g_packaging_tdecq.png)
+
+- **(a) PD-to-TIA Frequency Response & Group Delay:** Exact small-signal transfer of a 300 K Ge-Si PD ($C_{pd}=25\text{ fF}, R_s=15\,\Omega$) coupled to a $50\,\Omega$ TIA ($C_{in}=35\text{ fF}$, RC limit $f_{RC}=53.1\text{ GHz}$) shows controlled bandwidth extension and sub-1.4 ps group-delay ripple for flip-chip ($L_w=0.05\text{ nH}$) and $L_w \le 0.10\text{ nH}$ target bounds, versus **4.71 ps** group-delay ripple (~50% of a 9.41 ps UI) for a single $0.30\text{ nH}$ wirebond.
+- **(b) 2D $(L_w, C_{pd})$ Packaging Penalty Contour (KP4 FEC, $\text{SER}=4.8\times 10^{-4}$):** Maps 106.25 GBd PAM4 packaging OMA penalty across $L_w \in [0.03, 0.38]\text{ nH}$ and $C_{pd} \in [15, 45]\text{ fF}$, isolating the physical transition where $L_w \le 0.10\text{ nH}$ preserves **<0.4 dB** packaging penalty (Retimed DSP: **0.23 dB** vs. LRO: **0.39 dB** at $0.10\text{ nH}$; **1.03 / 1.25 dB** at $0.30\text{ nH}$).
+- **(c) FAU Alignment + PDL + BiDi/OCS In-Band Reflection (OI):** Combines Gaussian FAU lateral misalignment ($\Delta x$) and $0.45\text{ dB}$ PDL with polarization-averaged in-band optical interference (**+1.01 dB** OMA penalty at $-32\text{ dB}$ OI, escalating sharply to **+6.08 dB** at $-28\text{ dB}$ OI).
 
 ---
 
