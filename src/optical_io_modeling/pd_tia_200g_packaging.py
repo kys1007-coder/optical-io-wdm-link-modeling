@@ -195,11 +195,9 @@ def packaging_pam4_penalty_db(
     sigma_th_eff2 = ((params.i_n_th_pa_rthz * 1e-12) ** 2) * b_n_hz * ne_factor
     eye_scale = max(1.0 - ringing_ratio, 0.12)
 
-    # Solve Q(OMA) = q_req via bisection over [-15 dBm, +10 dBm]
-    lo_dbm, hi_dbm = -15.0, 12.0
-    for _ in range(60):
-        mid_dbm = 0.5 * (lo_dbm + hi_dbm)
-        oma_w = 1e-3 * (10.0 ** (mid_dbm / 10.0))
+    # Solve Q(OMA) = q_req via bisection over [-15 dBm, +12 dBm], checking feasibility first
+    def _eval_q(oma_dbm_val: float) -> float:
+        oma_w = 1e-3 * (10.0 ** (oma_dbm_val / 10.0))
         p_avg = 0.5 * oma_w * (er_lin + 1.0) / (er_lin - 1.0)
         sigma_shot2 = 2.0 * Q_ELECTRON * (r_resp * p_avg + i_dark) * b_n_hz * ne_factor
         sigma_rin2 = rin_lin * ((r_resp * p_avg) ** 2) * b_n_hz * ne_factor
@@ -207,14 +205,24 @@ def packaging_pam4_penalty_db(
         # E[(2*sqrt(P_sig*P_int)*cos(phi)*cos(theta))^2] = 4 * (1/2) * (1/2) * P_sig * P_int = OI * P_sig^2
         sigma_oi2 = oi_lin * ((r_resp * p_avg) ** 2)
         sigma_tot = math.sqrt(sigma_th_eff2 + sigma_shot2 + sigma_rin2 + sigma_oi2)
-        q_val = (r_resp * oma_w * eye_scale) / (6.0 * sigma_tot)
-        if q_val >= q_req:
-            hi_dbm = mid_dbm
-        else:
-            lo_dbm = mid_dbm
+        return (r_resp * oma_w * eye_scale) / (6.0 * sigma_tot)
 
-    oma_sens_dbm = hi_dbm
-    total_penalty_db = oma_sens_dbm - base["oma_min_dbm"]
+    lo_dbm, hi_dbm = -15.0, 12.0
+    if _eval_q(hi_dbm) < q_req:
+        link_feasible = False
+        oma_sens_dbm = math.inf
+        total_penalty_db = math.inf
+    else:
+        link_feasible = True
+        for _ in range(60):
+            mid_dbm = 0.5 * (lo_dbm + hi_dbm)
+            if _eval_q(mid_dbm) >= q_req:
+                hi_dbm = mid_dbm
+            else:
+                lo_dbm = mid_dbm
+        oma_sens_dbm = hi_dbm
+        total_penalty_db = oma_sens_dbm - base["oma_min_dbm"]
+
     pkg_penalty_db = noise_enh_db + ringing_penalty_db
 
     # 3-dB bandwidth extraction
@@ -231,6 +239,7 @@ def packaging_pam4_penalty_db(
         "oma_baseline_dbm": base["oma_min_dbm"],
         "oma_sensitivity_dbm": oma_sens_dbm,
         "total_penalty_db": total_penalty_db,
+        "link_feasible": link_feasible,
     }
 
 
