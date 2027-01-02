@@ -79,3 +79,16 @@ def test_2d_lw_cpd_grid_shape_and_finite():
     )
     assert grid["pkg_penalty_db"].shape == (4, 5)
     assert np.all(np.isfinite(grid["pkg_penalty_db"]))
+
+
+def test_infeasible_oi_floor_returns_inf_instead_of_silent_cap():
+    p_unfeasible = RoomTempPDTIAParams(oi_db=-18.0)
+    res = packaging_pam4_penalty_db(p_unfeasible)
+    assert res["link_feasible"] is False
+    assert math.isinf(res["oma_sensitivity_dbm"])
+    assert math.isinf(res["total_penalty_db"])
+
+    p_ok = RoomTempPDTIAParams(oi_db=-36.0)
+    res_ok = packaging_pam4_penalty_db(p_ok)
+    assert res_ok["link_feasible"] is True
+    assert math.isfinite(res_ok["oma_sensitivity_dbm"])
